@@ -67,5 +67,7 @@ in
       # below the scan range.
       "nokaslr"
     ];
+
+    contrast.systemd.initrd.allowedUnits = [ "copy-deadbeef-into-sysroot.service" ];
   };
 }
