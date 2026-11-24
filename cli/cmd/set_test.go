@@ -6,15 +6,17 @@ package cmd
 import (
 	"cmp"
 	"crypto/ecdsa"
+	"crypto/tls"
+	"crypto/x509"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
 	"log/slog"
-	"net"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"strings"
 	"testing"
 
@@ -142,18 +144,38 @@ func TestSetManifestHTTPSuccess(t *testing.T) {
 	assert.Equal([]byte("mesh-ca"), result.MeshCA)
 }
 
-func TestIsDialError(t *testing.T) {
-	// A closed listener refuses connections.
-	listener, err := (&net.ListenConfig{}).Listen(t.Context(), "tcp", "127.0.0.1:0")
-	require.NoError(t, err)
-	require.NoError(t, listener.Close())
-	_, dialErr := (&net.Dialer{}).DialContext(t.Context(), "tcp", listener.Addr().String())
-	require.Error(t, dialErr)
+func TestSetManifestHTTPRetry(t *testing.T) {
+	policy := []byte("policy")
+	policyHash := history.Digest(policy)
+	manifestBytes := []byte(fmt.Sprintf(`{"Policies":{"%x":{"SANs":["coordinator"],"WorkloadSecretID":"coordinator","Role":"coordinator"}},"ReferenceValues":{"snp":[{"Platform":"Metal-QEMU-Insecure"}]}}`, policyHash))
 
-	assert.True(t, isDialError(dialErr))
-	assert.True(t, isDialError(fmt.Errorf("negotiating API version: %w", dialErr)))
-	assert.False(t, isDialError(&apitypes.APIError{StatusCode: http.StatusInternalServerError}))
-	assert.False(t, isDialError(errors.New("some error")))
+	coordinator := &fakeSetCoordinator{t: t, versions: []string{apitypesv1.Version}, attestSet: true, failFirstSet: true, coordinatorPolicy: hex.EncodeToString(policyHash[:])}
+	srv := httptest.NewServer(coordinator)
+	t.Cleanup(srv.Close)
+
+	t.Setenv("XDG_CACHE_HOME", t.TempDir())
+	_, err := setManifestHTTP(t.Context(), io.Discard, &httpSetRequest{
+		baseURL:                srv.URL,
+		minimumAPIVersion:      apitypesv1.Version,
+		manifest:               manifestBytes,
+		policies:               [][]byte{policy},
+		previousTransitionHash: make([]byte, history.HashSize),
+	}, slog.New(slog.DiscardHandler))
+	require.NoError(t, err)
+
+	require.Len(t, coordinator.setRequests, 2)
+	assert.NotEqual(t, coordinator.setRequests[0].Nonce, coordinator.setRequests[1].Nonce)
+}
+
+func TestIsRetriableSetError(t *testing.T) {
+	assert.True(t, isRetriableSetError(&url.Error{Op: "Post", URL: "https://coordinator", Err: io.EOF}))
+	assert.True(t, isRetriableSetError(fmt.Errorf("http request failed: %w", &url.Error{Op: "Post", Err: io.EOF})))
+	assert.False(t, isRetriableSetError(&url.Error{Op: "parse", Err: errors.New("invalid URL")}))
+	assert.False(t, isRetriableSetError(&url.Error{Op: "Post", Err: &tls.CertificateVerificationError{Err: x509.UnknownAuthorityError{}}}))
+	assert.True(t, isRetriableSetError(fmt.Errorf("setting manifest: %w", sdk.ErrResponseInterrupted)))
+	assert.True(t, isRetriableSetError(&apitypes.APIError{StatusCode: http.StatusServiceUnavailable}))
+	assert.False(t, isRetriableSetError(&apitypes.APIError{StatusCode: http.StatusForbidden}))
+	assert.False(t, isRetriableSetError(errors.New("some error")))
 }
 
 func TestPrintPermissionDeniedHelp(t *testing.T) {
@@ -188,6 +210,8 @@ type fakeSetCoordinator struct {
 	versions []string
 	// attestSet makes the Coordinator accept requests to set a manifest and attest the response.
 	attestSet bool
+	// failFirstSet makes the Coordinator answer the first request to set a manifest with a 503.
+	failFirstSet bool
 	// coordinatorPolicy is the hash of the Coordinator policy the attestations are bound to, testSetManifestCoordinatorPolicy if empty.
 	coordinatorPolicy string
 
@@ -222,6 +246,11 @@ func (f *fakeSetCoordinator) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		var req apitypesv1.SetManifestRequest
 		assert.NoError(f.t, json.NewDecoder(r.Body).Decode(&req))
 		f.setRequests = append(f.setRequests, &req)
+		if f.failFirstSet && len(f.setRequests) == 1 {
+			w.WriteHeader(http.StatusServiceUnavailable)
+			assert.NoError(f.t, json.NewEncoder(w).Encode(apitypes.APIError{StatusCode: http.StatusServiceUnavailable}))
+			return
+		}
 		if f.attestSet {
 			f.attestSetResponse(w, &req, capabilitiesDigest[:])
 			return

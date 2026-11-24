@@ -8,14 +8,15 @@ import (
 	"cmp"
 	"context"
 	"crypto/ecdsa"
+	"crypto/tls"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
 	"log/slog"
-	"net"
 	"net/http"
+	"net/url"
 	"os"
 	"path"
 	"path/filepath"
@@ -489,8 +490,8 @@ func setManifestHTTP(ctx context.Context, out io.Writer, req *httpSetRequest, lo
 			return fmt.Errorf("setting a manifest isn't implemented for API version %q", version)
 		}
 	})
-	// Only retry if the Coordinator couldn't be reached. Otherwise, the request may have been sent, and it isn't idempotent.
-	if err := retry.NewIntervalRetrier(set, time.Second, isDialError).Do(ctx); err != nil {
+	// Retrying is safe even if the manifest was set already, because the Coordinator answers repetitions idempotently.
+	if err := retry.NewIntervalRetrier(set, time.Second, isRetriableSetError).Do(ctx); err != nil {
 		return nil, err
 	}
 	return result, nil
@@ -530,8 +531,20 @@ func mayAutoSign(req *httpSetRequest) bool {
 	return slices.Contains(req.workloadOwnerPubKeys, manifest.MarshalWorkloadOwnerPubKey(&req.workloadOwnerKey.PublicKey))
 }
 
-// isDialError reports whether err occurred while connecting, in which case no request was sent.
-func isDialError(err error) bool {
-	var opErr *net.OpError
-	return errors.As(err, &opErr) && opErr.Op == "dial"
+// isRetriableSetError reports whether repeating the set request may succeed where err failed.
+// Cancellation and deadline of the whole operation are handled by the retrier.
+func isRetriableSetError(err error) bool {
+	if errors.Is(err, sdk.ErrResponseInterrupted) {
+		return true
+	}
+	if apiErr, ok := errors.AsType[*apitypes.APIError](err); ok {
+		return apiErr.StatusCode >= http.StatusInternalServerError
+	}
+	// An untrusted certificate won't become trusted by waiting.
+	if _, ok := errors.AsType[*tls.CertificateVerificationError](err); ok {
+		return false
+	}
+	// Errors of building the request are permanent, in contrast to transport errors.
+	urlErr, ok := errors.AsType[*url.Error](err)
+	return ok && urlErr.Op != "parse"
 }
