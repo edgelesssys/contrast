@@ -8,14 +8,20 @@ package apiv1
 import (
 	"bytes"
 	"context"
+	"crypto/rand"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net/http"
+	"net/url"
+	"time"
 
+	"github.com/edgelesssys/contrast/apitypes"
 	apitypesv1 "github.com/edgelesssys/contrast/apitypes/apiv1"
 	"github.com/edgelesssys/contrast/internal/history"
 	"github.com/edgelesssys/contrast/internal/manifest"
 	"github.com/edgelesssys/contrast/sdk/internal/apiversion"
+	"github.com/edgelesssys/contrast/sdk/internal/httpapi"
 	"github.com/edgelesssys/contrast/sdk/internal/policies"
 )
 
@@ -36,6 +42,9 @@ type SetManifestResult struct {
 // of the manifest being set.
 // If it returns nil, the caller can rely on the returned MeshCA issuing certificates according to the manifest.
 // Errors that occur after the Coordinator accepted the request don't undo the update.
+//
+// If the response is lost or the Coordinator fails with an internal error, SetManifest repeats the request with a
+// fresh nonce until ctx is done, so callers should set a deadline.
 //
 // The response carries the digest of the Coordinator's capabilities, which is bound into the report data.
 // If the SDK client negotiated the API version, validation compares that digest against the capabilities used
@@ -68,15 +77,33 @@ func (a *API) SetManifest(ctx context.Context, req *apitypesv1.SetManifestReques
 		return nil, fmt.Errorf("refusing to set manifest: %w", err)
 	}
 
-	body, err := a.cfg.HTTP.DoJSON(ctx, apitypesv1.SetManifestMethod, apitypesv1.ManifestPath, req)
-	if err != nil {
-		return nil, fmt.Errorf("setting manifest: %w", err)
+	sent := *req
+	var body []byte
+	var err error
+	for {
+		body, err = a.cfg.HTTP.DoJSON(ctx, apitypesv1.SetManifestMethod, apitypesv1.ManifestPath, &sent)
+		if err == nil {
+			break
+		}
+		if !isRetriableSetError(err) {
+			return nil, fmt.Errorf("setting manifest: %w", err)
+		}
+		select {
+		case <-ctx.Done():
+			return nil, fmt.Errorf("setting manifest: %w (retrying after: %w)", ctx.Err(), err)
+		case <-time.After(setManifestRetryInterval):
+		}
+		// Each attempt gets a fresh nonce.
+		sent.Nonce = make([]byte, apitypesv1.NonceSize)
+		if _, err := rand.Read(sent.Nonce); err != nil {
+			return nil, fmt.Errorf("generating nonce: %w", err)
+		}
 	}
 	var resp apitypesv1.SetManifestResponse
 	if err := json.Unmarshal(body, &resp); err != nil {
 		return nil, fmt.Errorf("unmarshalling response: %w", err)
 	}
-	return a.validateSetManifestResponse(ctx, req, &m, &resp)
+	return a.validateSetManifestResponse(ctx, &sent, &m, &resp)
 }
 
 // validateSetManifestResponse validates that resp attests the manifest m of req being set at a genuine Coordinator.
@@ -128,4 +155,23 @@ func (a *API) validateSetManifestResponse(ctx context.Context, req *apitypesv1.S
 		},
 		SeedSharesDoc: resp.SeedSharesDoc,
 	}, nil
+}
+
+// setManifestRetryInterval is the time [API.SetManifest] waits before repeating a request.
+const setManifestRetryInterval = time.Second
+
+// isRetriableSetError reports whether repeating an identical set request may succeed where err failed.
+func isRetriableSetError(err error) bool {
+	if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
+		return false
+	}
+	// The Coordinator processed the request, but its response was lost while it was read.
+	if errors.Is(err, httpapi.ErrResponseInterrupted) {
+		return true
+	}
+	if apiErr, ok := errors.AsType[*apitypes.APIError](err); ok {
+		return apiErr.StatusCode >= http.StatusInternalServerError
+	}
+	_, ok := errors.AsType[*url.Error](err)
+	return ok
 }

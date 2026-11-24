@@ -5,6 +5,7 @@ package cmd
 
 import (
 	"cmp"
+	"context"
 	"crypto/ecdsa"
 	"encoding/hex"
 	"encoding/json"
@@ -24,9 +25,14 @@ import (
 	"github.com/edgelesssys/contrast/internal/manifest"
 	"github.com/edgelesssys/contrast/internal/oid"
 	"github.com/edgelesssys/contrast/internal/testkeys"
+	"github.com/edgelesssys/contrast/internal/userapi"
 	"github.com/edgelesssys/contrast/sdk"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"google.golang.org/grpc"
+	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/status"
+	"google.golang.org/protobuf/proto"
 )
 
 func TestSetManifestHTTP(t *testing.T) {
@@ -174,6 +180,85 @@ func TestPrintPermissionDeniedHelp(t *testing.T) {
 			assert.Contains(t, out.String(), tc.want)
 		})
 	}
+}
+
+func TestGetLatestTransitionGRPC(t *testing.T) {
+	manifests := [][]byte{[]byte("first"), []byte("second")}
+	transitions := history.BuildTransitionChain(manifests)
+	chainLatest := transitions[len(transitions)-1].Digest()
+	reported := history.Digest([]byte("reported"))
+
+	for name, tc := range map[string]struct {
+		resp *userapi.GetManifestsResponse
+		err  error
+		want []byte
+	}{
+		"no manifest": {
+			err:  status.Error(codes.FailedPrecondition, userapi.ErrNoManifest.Error()),
+			want: make([]byte, history.HashSize),
+		},
+		"latest transition reported": {
+			resp: &userapi.GetManifestsResponse{Manifests: manifests, LatestTransition: &userapi.LatestTransition{TransitionHash: reported[:]}},
+			want: reported[:],
+		},
+		"latest transition not reported": {
+			resp: &userapi.GetManifestsResponse{Manifests: manifests},
+			want: chainLatest[:],
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			got, err := getLatestTransitionGRPC(t.Context(), &stubUserAPIClient{getManifestsResp: tc.resp, getManifestsErr: tc.err})
+			require.NoError(t, err)
+			assert.Equal(t, tc.want, got)
+		})
+	}
+}
+
+func TestSetLoopRetry(t *testing.T) {
+	require := require.New(t)
+
+	latest := history.Digest([]byte("latest"))
+	client := &stubUserAPIClient{
+		getManifestsResp: &userapi.GetManifestsResponse{LatestTransition: &userapi.LatestTransition{TransitionHash: latest[:]}},
+		setManifestErrs:  []error{status.Error(codes.Unavailable, "connection reset")},
+		setManifestResp:  &userapi.SetManifestResponse{RootCA: []byte("root-ca")},
+	}
+	resp, err := setLoop(t.Context(), client, io.Discard, &userapi.SetManifestRequest{Manifest: []byte("manifest"), Signature: []byte("signature")})
+	require.NoError(err)
+	require.Equal([]byte("root-ca"), resp.RootCA)
+
+	require.Equal(1, client.getManifestsCalls, "the latest transition must only be fetched once")
+	require.Len(client.setManifestReqs, 2)
+	for _, req := range client.setManifestReqs {
+		require.Equal(latest[:], req.PreviousTransitionHash)
+		require.Equal([]byte("manifest"), req.Manifest)
+		require.Equal([]byte("signature"), req.Signature)
+	}
+}
+
+type stubUserAPIClient struct {
+	userapi.UserAPIClient
+
+	getManifestsResp  *userapi.GetManifestsResponse
+	getManifestsErr   error
+	getManifestsCalls int
+
+	setManifestErrs []error
+	setManifestResp *userapi.SetManifestResponse
+	setManifestReqs []*userapi.SetManifestRequest
+}
+
+func (s *stubUserAPIClient) GetManifests(context.Context, *userapi.GetManifestsRequest, ...grpc.CallOption) (*userapi.GetManifestsResponse, error) {
+	s.getManifestsCalls++
+	return s.getManifestsResp, s.getManifestsErr
+}
+
+func (s *stubUserAPIClient) SetManifest(_ context.Context, req *userapi.SetManifestRequest, _ ...grpc.CallOption) (*userapi.SetManifestResponse, error) {
+	s.setManifestReqs = append(s.setManifestReqs, proto.CloneOf(req))
+	if len(s.setManifestReqs) <= len(s.setManifestErrs) {
+		return nil, s.setManifestErrs[len(s.setManifestReqs)-1]
+	}
+	return s.setManifestResp, nil
 }
 
 // testSetManifest is a minimal valid manifest for setting it at a fake Coordinator.

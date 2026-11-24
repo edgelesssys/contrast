@@ -6,8 +6,10 @@
 package apiv1
 
 import (
+	"bytes"
 	"encoding/asn1"
 	"encoding/json"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"testing"
@@ -164,6 +166,7 @@ func TestSetManifest(t *testing.T) {
 			require := require.New(t)
 
 			coordinator := &fakeManifestCoordinator{
+				t:             t,
 				history:       tc.history,
 				seedSharesDoc: tc.seedSharesDoc,
 				tamper:        tc.tamper,
@@ -237,6 +240,8 @@ func TestSetManifest(t *testing.T) {
 // Its attestation endpoint reports it as uninitialized if the history is empty, and as active with that history otherwise.
 // It counts the attestations it serves, which a client setting a manifest doesn't need.
 type fakeManifestCoordinator struct {
+	t *testing.T
+
 	history       [][]byte
 	seedSharesDoc []byte
 	tamper        func(*apitypesv1.SetManifestResponse)
@@ -289,9 +294,7 @@ func (f *fakeManifestCoordinator) ServeHTTP(w http.ResponseWriter, r *http.Reque
 
 	if f.apiErr != nil {
 		w.WriteHeader(f.apiErr.StatusCode)
-		if err := json.NewEncoder(w).Encode(f.apiErr); err != nil {
-			panic(err)
-		}
+		assert.NoError(f.t, json.NewEncoder(w).Encode(f.apiErr))
 		return
 	}
 
@@ -311,10 +314,118 @@ func (f *fakeManifestCoordinator) ServeHTTP(w http.ResponseWriter, r *http.Reque
 		f.tamper(resp)
 	}
 	f.sentResponse = resp
-	if err := json.NewEncoder(w).Encode(resp); err != nil {
-		panic(err)
-	}
+	assert.NoError(f.t, json.NewEncoder(w).Encode(resp))
 }
 
 // fakeCapabilitiesDigest is the digest of the capabilities the fake Coordinator attests to.
 var fakeCapabilitiesDigest = (&apitypes.CapabilitiesResponse{APIVersions: []string{Version}}).Digest()
+
+// lostResponse is the failure status that makes the fake Coordinator close the connection without answering.
+const lostResponse = 0
+
+func TestSetManifestRetry(t *testing.T) {
+	signature := []byte("signature")
+	initialTransition := make([]byte, history.HashSize)
+
+	for name, tc := range map[string]struct {
+		// failures are the statuses the Coordinator answers the first requests with, before it behaves.
+		// lostResponse closes the connection instead.
+		failures []int
+
+		wantRequests int
+		wantErrCode  apitypes.ErrorCode
+	}{
+		"internal error is retried": {
+			failures:     []int{http.StatusInternalServerError},
+			wantRequests: 2,
+		},
+		"lost response is retried": {
+			failures:     []int{lostResponse},
+			wantRequests: 2,
+		},
+		"client error isn't retried": {
+			failures:     []int{http.StatusForbidden, http.StatusInternalServerError},
+			wantRequests: 1,
+			wantErrCode:  apitypes.ErrorCodeInvalidSignature,
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			assert := assert.New(t)
+			require := require.New(t)
+
+			fake := &fakeManifestCoordinator{t: t}
+			var requests []*apitypesv1.SetManifestRequest
+			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				if r.URL.Path != apitypesv1.ManifestPath {
+					fake.ServeHTTP(w, r)
+					return
+				}
+				body, err := io.ReadAll(r.Body)
+				if !assert.NoError(err) {
+					return
+				}
+				var req apitypesv1.SetManifestRequest
+				if !assert.NoError(json.Unmarshal(body, &req)) {
+					return
+				}
+				requests = append(requests, &req)
+				if len(requests) <= len(tc.failures) && tc.failures[len(requests)-1] == lostResponse {
+					if conn, _, err := http.NewResponseController(w).Hijack(); err == nil {
+						conn.Close()
+					}
+					return
+				}
+				if len(requests) <= len(tc.failures) {
+					apiErr := apitypes.APIError{StatusCode: tc.failures[len(requests)-1]}
+					switch apiErr.StatusCode {
+					case http.StatusForbidden:
+						apiErr.Code = apitypes.ErrorCodeInvalidSignature
+					case http.StatusInternalServerError:
+						apiErr.Code = apitypes.ErrorCodeInternal
+					}
+					w.WriteHeader(apiErr.StatusCode)
+					assert.NoError(json.NewEncoder(w).Encode(apiErr))
+					return
+				}
+				r.Body = io.NopCloser(bytes.NewReader(body))
+				fake.ServeHTTP(w, r)
+			}))
+			t.Cleanup(srv.Close)
+
+			validator := &stubValidator{}
+			api := New(Config{
+				HTTP:                   &httpapi.Client{HTTPClient: srv.Client(), BaseURL: srv.URL},
+				Validator:              func(*manifest.Manifest) (validators.Validator, error) { return validator, nil },
+				MinimumAPIVersion:      func() string { return "" },
+				NegotiatedCapabilities: func() *apitypes.CapabilitiesResponse { return nil },
+			})
+
+			nonce := bytes.Repeat([]byte{1}, apitypesv1.NonceSize)
+			req := &apitypesv1.SetManifestRequest{Nonce: nonce, Manifest: testManifest, PreviousTransitionHash: initialTransition, Signature: signature}
+			result, err := api.SetManifest(t.Context(), req)
+
+			assert.Len(requests, tc.wantRequests)
+			assert.Equal(nonce, req.Nonce, "request modified")
+			for _, got := range requests[1:] {
+				assert.Equal(requests[0].Manifest, got.Manifest)
+				assert.Equal(requests[0].PreviousTransitionHash, got.PreviousTransitionHash)
+				assert.Equal(requests[0].Signature, got.Signature)
+				assert.NotEqual(requests[0].Nonce, got.Nonce, "repetitions need a fresh nonce")
+			}
+			if tc.wantErrCode == "" {
+				require.NoError(err)
+				assert.NotNil(result)
+				// The response is validated under the nonce of the attempt that got it, which is the last one.
+				wantReportData, err := apitypesv1.ConstructSetManifestReportData(requests[len(requests)-1].Nonce, result.LatestTransitionHash, fake.sentResponse)
+				require.NoError(err)
+				assert.Equal(wantReportData[:], validator.gotReportData)
+				return
+			}
+			require.Error(err)
+			assert.Nil(result)
+			var apiErr *apitypes.APIError
+			require.ErrorAs(err, &apiErr)
+			assert.Equal(tc.wantErrCode, apiErr.Code)
+		})
+	}
+}

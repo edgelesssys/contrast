@@ -177,3 +177,29 @@ func TestDoJSONSendsBody(t *testing.T) {
 	assert.Equal([]byte("nonce"), req.Nonce)
 	assert.JSONEq(`{"api_versions":["v1"]}`, string(resp))
 }
+
+// TestDoJSONInterruptedResponse ensures a response whose body can't be read in full is reported as interrupted if it
+// was successful, and as an API error with its status otherwise.
+func TestDoJSONInterruptedResponse(t *testing.T) {
+	for name, status := range map[string]int{"success": http.StatusOK, "error": http.StatusInternalServerError} {
+		t.Run(name, func(t *testing.T) {
+			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+				// Promise more than is sent, so that the client sees the connection break mid-body.
+				w.Header().Set("Content-Length", "100")
+				w.WriteHeader(status)
+				_, _ = w.Write([]byte(`{"api_versions":`))
+			}))
+			t.Cleanup(srv.Close)
+
+			c := &Client{HTTPClient: srv.Client(), BaseURL: srv.URL, Log: slog.New(slog.DiscardHandler)}
+			_, err := c.DoJSON(t.Context(), http.MethodPost, "/attest", nil)
+			if status == http.StatusOK {
+				require.ErrorIs(t, err, ErrResponseInterrupted)
+				return
+			}
+			var apiErr *apitypes.APIError
+			require.ErrorAs(t, err, &apiErr)
+			assert.Equal(t, status, apiErr.StatusCode)
+		})
+	}
+}
