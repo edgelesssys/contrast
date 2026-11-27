@@ -55,8 +55,8 @@ func (c *Client) ValidateAttestation(ctx context.Context, nonce []byte, attestat
 		return nil, fmt.Errorf("wrong nonce length: got %d, want %d", len(nonce), cryptohelpers.RNGLengthDefault)
 	}
 
-	resp, err := apitypesv1.UnmarshalAttestationResponse(attestation)
-	if err != nil {
+	var resp apitypesv1.AttestationResponse
+	if err := json.Unmarshal(attestation, &resp); err != nil {
 		return nil, fmt.Errorf("unmarshalling attestation document: %w", err)
 	}
 

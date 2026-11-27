@@ -86,8 +86,8 @@ func (a *API) ValidateAttestation(ctx context.Context, nonce []byte, attestation
 		return nil, fmt.Errorf("bad nonce length: got %d, want %d", len(nonce), apitypesv1.NonceSize)
 	}
 
-	resp, err := apitypesv1.UnmarshalAttestationResponse(attestation)
-	if err != nil {
+	var resp apitypesv1.AttestationResponse
+	if err := json.Unmarshal(attestation, &resp); err != nil {
 		return nil, fmt.Errorf("unmarshalling attestation document: %w", err)
 	}
 	if len(resp.CapabilitiesDigest) == 0 {
@@ -131,7 +131,7 @@ func (a *API) ValidateAttestation(ctx context.Context, nonce []byte, attestation
 	if err != nil {
 		return nil, fmt.Errorf("getting validators: %w", err)
 	}
-	reportData, err := apitypesv1.ConstructAttestationReportData(nonce, transitionDigest[:], resp)
+	reportData, err := apitypesv1.ConstructAttestationReportData(nonce, transitionDigest[:], &resp)
 	if err != nil {
 		return nil, fmt.Errorf("constructing report data: %w", err)
 	}
