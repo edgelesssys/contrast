@@ -9,7 +9,7 @@ Subject: [PATCH] genpolicy: support mount propagation and ro-mounts
  2 files changed, 9 insertions(+), 2 deletions(-)
 
 diff --git a/src/tools/genpolicy/rules.rego b/src/tools/genpolicy/rules.rego
-index 135789497bc8645699668a1f47a30f22327f6247..0c7d564bdb8337f34115058d324c166431d5a179 100644
+index 08d8269e2dbe8d749d640c02e1f4f1ff00801a4f..28692393000a1fd190b19fd51a62342766b01a63 100644
 --- a/src/tools/genpolicy/rules.rego
 +++ b/src/tools/genpolicy/rules.rego
 @@ -145,7 +145,8 @@ allow_create_container_input if {

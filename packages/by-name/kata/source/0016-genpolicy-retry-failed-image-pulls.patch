@@ -152,10 +152,10 @@ index cef105a10365a3c93ad083b2519278e026e95db4..e3f5143f418ad82f85fc2c1f261ddc5b
      }
  }
 diff --git a/src/tools/genpolicy/tests/policy/main.rs b/src/tools/genpolicy/tests/policy/main.rs
-index 13c00fdc0dd6ae07f0f5c71a948554816da43411..e1f1ff608263a43934ff8dee3686ef3573c33357 100644
+index 683798df827af462cab512f2b604bb680645b741..92f8b8f9196cae10369f034b298b0712512f2c37 100644
 --- a/src/tools/genpolicy/tests/policy/main.rs
 +++ b/src/tools/genpolicy/tests/policy/main.rs
-@@ -144,6 +144,7 @@ mod tests {
+@@ -198,6 +198,7 @@ mod tests {
              version: false,
              yaml_file: workdir.join("pod.yaml").to_str().map(|s| s.to_string()),
              initdata: kata_types::initdata::InitData::new("sha256", "0.1.0"),

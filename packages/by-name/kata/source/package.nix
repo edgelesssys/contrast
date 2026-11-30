@@ -19,14 +19,14 @@
 }:
 
 rec {
-  version = "4.3.1";
+  version = "4.4.0";
 
   src = applyPatches {
     src = fetchFromGitHub {
       owner = "kata-containers";
       repo = "kata-containers";
       rev = version;
-      hash = "sha256-+EV6o7PCJ1imOiFdHt4r9ZNd4iBJGbTR7xKyudevR44=";
+      hash = "sha256-62rh9yMp/VPKYpU/oEAtcWnF2Y5/c0U2GKdDah2PIHs=";
     };
 
     patches = [

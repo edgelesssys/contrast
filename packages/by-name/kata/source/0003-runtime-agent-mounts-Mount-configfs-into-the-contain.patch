@@ -23,10 +23,10 @@ Signed-off-by: Fabiano Fidêncio <fabiano.fidencio@intel.com>
  1 file changed, 20 insertions(+)
 
 diff --git a/src/agent/rustjail/src/mount.rs b/src/agent/rustjail/src/mount.rs
-index 8b64e4ca30a431eb28131b6b058503544dd257e2..041e32432db3d45834037174bfa3c185ffcb4c51 100644
+index 90ddf5bd17f864c226d6ef62012251e86878af64..2ee3e91505af276fe5692c3780a82076411fc256 100644
 --- a/src/agent/rustjail/src/mount.rs
 +++ b/src/agent/rustjail/src/mount.rs
-@@ -295,6 +295,26 @@ pub fn init_rootfs(
+@@ -332,6 +332,26 @@ pub fn init_rootfs(
          }
      }
  

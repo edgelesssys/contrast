@@ -18,10 +18,10 @@ Signed-off-by: Paul Meyer <katexochen0@gmail.com>
  6 files changed, 5 insertions(+), 32 deletions(-)
 
 diff --git a/src/libs/kata-types/src/config/hypervisor/mod.rs b/src/libs/kata-types/src/config/hypervisor/mod.rs
-index a5cba1b0662869090c9ee5d381e2eecd9ef21b17..09bc9fddc6b3c71d57c1de416647aa9b31c804a3 100644
+index b33faff2bfeb99312cfe9dd4878eb73013f36d7f..648ef5ffbe2c2ae8780aa8c53de3adfb2a8fe605 100644
 --- a/src/libs/kata-types/src/config/hypervisor/mod.rs
 +++ b/src/libs/kata-types/src/config/hypervisor/mod.rs
-@@ -512,11 +512,6 @@ impl BootInfo {
+@@ -551,11 +551,6 @@ impl BootInfo {
          validate_path!(self.image, "guest boot image file {} is invalid: {}")?;
          validate_path!(self.initrd, "guest initrd image file {} is invalid: {}")?;
          validate_path!(self.firmware, "firmware image file {} is invalid: {}")?;
@@ -34,7 +34,7 @@ index a5cba1b0662869090c9ee5d381e2eecd9ef21b17..09bc9fddc6b3c71d57c1de416647aa9b
          let l = [
              VIRTIO_BLK_PCI,
 diff --git a/src/runtime-rs/crates/hypervisor/ch-config/src/convert.rs b/src/runtime-rs/crates/hypervisor/ch-config/src/convert.rs
-index a86c1e72442749decc6d99bf6d5244136c884a81..e3397ae06902f3addbf3b2609100e0e99ec2c27b 100644
+index 341e3c6f54e2862541f8f9d1bdf89ba1c176254e..7f319a4ceb161fd3f0ba67d95068f3fb5e6230a1 100644
 --- a/src/runtime-rs/crates/hypervisor/ch-config/src/convert.rs
 +++ b/src/runtime-rs/crates/hypervisor/ch-config/src/convert.rs
 @@ -82,10 +82,6 @@ impl TryFrom<NamedHypervisorConfig> for VmConfig {
@@ -49,10 +49,10 @@ index a86c1e72442749decc6d99bf6d5244136c884a81..e3397ae06902f3addbf3b2609100e0e9
              return Err(VmConfigError::NoBootFile);
          }
 diff --git a/src/runtime-rs/crates/runtimes/virt_container/src/sandbox.rs b/src/runtime-rs/crates/runtimes/virt_container/src/sandbox.rs
-index d6122bcd30aab08235e3aeada3ccf25f26df16c1..469ad06ef138e69f45cdf7576da5b12cfd3e6170 100644
+index ad3b79f7a88e987f08662f31e622104dab45766b..14e44d13fdb7f575925c876977d5c7dd5d28d9b5 100644
 --- a/src/runtime-rs/crates/runtimes/virt_container/src/sandbox.rs
 +++ b/src/runtime-rs/crates/runtimes/virt_container/src/sandbox.rs
-@@ -921,11 +921,10 @@ impl VirtSandbox {
+@@ -1042,11 +1042,10 @@ impl VirtSandbox {
          let boot_info = self.hypervisor.hypervisor_config().await.boot_info;
          let security_info = self.hypervisor.hypervisor_config().await.security_info;
  
@@ -68,10 +68,10 @@ index d6122bcd30aab08235e3aeada3ccf25f26df16c1..469ad06ef138e69f45cdf7576da5b12c
                  .runtime
                  .hypervisor_name
 diff --git a/src/runtime/virtcontainers/hypervisor_config_darwin.go b/src/runtime/virtcontainers/hypervisor_config_darwin.go
-index 1225271a2a4c5d9340022c22ee6889171bc21b93..a3398bcf6fac68e272a4ca1de962e585c4cf4fae 100644
+index ef4ca5b0883242b2e32ae1ec8cb771874e5f55ad..5a12bb2815b9f28c1c03a6acf8b4047147b4f107 100644
 --- a/src/runtime/virtcontainers/hypervisor_config_darwin.go
 +++ b/src/runtime/virtcontainers/hypervisor_config_darwin.go
-@@ -21,8 +21,6 @@ func validateHypervisorConfig(conf *HypervisorConfig) error {
+@@ -21,8 +21,6 @@ func validateHypervisorConfig(conf *HypervisorConfig, hypervisorType HypervisorT
  
  	if conf.ImagePath == "" && conf.InitrdPath == "" {
  		return fmt.Errorf("Missing image and initrd path")
@@ -81,10 +81,10 @@ index 1225271a2a4c5d9340022c22ee6889171bc21b93..a3398bcf6fac68e272a4ca1de962e585
  
  	if conf.NumVCPUs == 0 {
 diff --git a/src/runtime/virtcontainers/hypervisor_config_linux.go b/src/runtime/virtcontainers/hypervisor_config_linux.go
-index 1e21e4867cd1a8efe63bdce10bc34224100b78a3..594fee62464e0f62a9a0cbafd283c7dd13191630 100644
+index f25db310f9527a5514a2f79b9451bad5fb5c183c..feb9277d77f3af3568ae8ac8804aae8f785308a5 100644
 --- a/src/runtime/virtcontainers/hypervisor_config_linux.go
 +++ b/src/runtime/virtcontainers/hypervisor_config_linux.go
-@@ -28,8 +28,6 @@ func validateHypervisorConfig(conf *HypervisorConfig) error {
+@@ -28,8 +28,6 @@ func validateHypervisorConfig(conf *HypervisorConfig, hypervisorType HypervisorT
  		}
  	} else if conf.ImagePath == "" && conf.InitrdPath == "" {
  		return fmt.Errorf("Missing image and initrd path")

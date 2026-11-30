@@ -45,10 +45,10 @@ index 9da6d19852828bfd4ebf2ff42a467141706a4f33..cb6213400165a0aa0d96d1d43de2d28d
  
  	}
 diff --git a/src/tools/genpolicy/src/pod.rs b/src/tools/genpolicy/src/pod.rs
-index 255dd0ae91d8cfa34ca216cac24c7b0359c2464d..033f9f93928afae2575b1b1064d831acf7faa136 100644
+index fe88d3f3cfe2babebccda083731815cda2f09c7a..f766f17feb0bae2f66fe754616cc1af91a46ede2 100644
 --- a/src/tools/genpolicy/src/pod.rs
 +++ b/src/tools/genpolicy/src/pod.rs
-@@ -1252,6 +1252,17 @@ impl Container {
+@@ -1265,6 +1265,17 @@ impl Container {
          let limits = self.resources.as_ref()?.limits.as_ref()?;
          sum_limits_by_keys(limits, pgpu_resource_keys)
      }
@@ -67,10 +67,10 @@ index 255dd0ae91d8cfa34ca216cac24c7b0359c2464d..033f9f93928afae2575b1b1064d831ac
  
  fn compress_default_capabilities(
 diff --git a/src/tools/genpolicy/src/policy.rs b/src/tools/genpolicy/src/policy.rs
-index 8bb6c5e5ec2a53102c4138ea771ea15e16e9c961..2139cef3c7eaaade79afbf366633b1903b62b712 100644
+index e8c35b400bc7f820dfb9db0551ed4c2b9b8e5ecd..864275cd9ec12ebf2bfcd75cd27dd842c65d3349 100644
 --- a/src/tools/genpolicy/src/policy.rs
 +++ b/src/tools/genpolicy/src/policy.rs
-@@ -818,6 +818,20 @@ impl AgentPolicy {
+@@ -831,6 +831,20 @@ impl AgentPolicy {
                  "^io\\.kubernetes\\.container\\.terminationMessagePolicy$".to_string(),
                  "^(File|FallbackToLogsOnError)$".to_string(),
              );

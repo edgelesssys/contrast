@@ -1067,8 +1067,8 @@ rec {
         workspace_member = null;
         src = pkgs.fetchgit {
           url = "https://github.com/cloud-hypervisor/cloud-hypervisor";
-          rev = "038ce5a72d761380a02f714a4eb4ca63e0ea073d";
-          sha256 = "0hd70ls76zqiyyky3prw8y00a1qw98ipiqsz8yd6bs4xrl9qa4vy";
+          rev = "74aeae19cb1ee2c44d33796b0e4e95e1a68e94dd";
+          sha256 = "0164p6zwq897n6vddna6wzs3hm6v7hbzdh6cqlnrk4ypxj8hb0fb";
         };
         authors = [
           "The Cloud Hypervisor Authors"
@@ -1214,32 +1214,7 @@ rec {
           "color-auto" = [ "color" ];
         };
       };
-      "async-broadcast 0.5.1" = rec {
-        crateName = "async-broadcast";
-        version = "0.5.1";
-        edition = "2018";
-        sha256 = "0avdqbci1qdlfc4glc3wqrb0wi5ffc7bqv2q1wg14syayvdwqj3w";
-        libName = "async_broadcast";
-        authors = [
-          "Stjepan Glavina <stjepang@gmail.com>"
-          "Yoshua Wuyts <yoshuawuyts@gmail.com>"
-          "Zeeshan Ali Khan <zeeshanak@gnome.org>"
-        ];
-        license = "MIT OR Apache-2.0";
-        repository = "https://github.com/smol-rs/async-broadcast";
-        dependencies = [
-          {
-            name = "event-listener";
-            packageId = "event-listener 2.5.3";
-          }
-          {
-            name = "futures-core";
-            packageId = "futures-core";
-          }
-        ];
-
-      };
-      "async-broadcast 0.7.2" = rec {
+      "async-broadcast" = rec {
         crateName = "async-broadcast";
         version = "0.7.2";
         edition = "2021";
@@ -1255,7 +1230,7 @@ rec {
         dependencies = [
           {
             name = "event-listener";
-            packageId = "event-listener 5.4.2";
+            packageId = "event-listener";
           }
           {
             name = "event-listener-strategy";
@@ -1396,16 +1371,16 @@ rec {
           }
           {
             name = "fastrand";
-            packageId = "fastrand 2.4.1";
+            packageId = "fastrand";
           }
           {
             name = "futures-lite";
-            packageId = "futures-lite 2.6.1";
+            packageId = "futures-lite";
             usesDefaultFeatures = false;
           }
           {
             name = "futures-lite";
-            packageId = "futures-lite 2.6.1";
+            packageId = "futures-lite";
             usesDefaultFeatures = false;
             target = { target, features }: (builtins.elem "wasm" target."family");
             features = [ "std" ];
@@ -1422,119 +1397,17 @@ rec {
         devDependencies = [
           {
             name = "fastrand";
-            packageId = "fastrand 2.4.1";
+            packageId = "fastrand";
           }
           {
             name = "futures-lite";
-            packageId = "futures-lite 2.6.1";
+            packageId = "futures-lite";
           }
         ];
         features = {
         };
       };
-      "async-fs" = rec {
-        crateName = "async-fs";
-        version = "1.6.0";
-        edition = "2018";
-        sha256 = "01if2h77mry9cnm91ql2md595108i2c1bfy9gaivzvjfcl2gk717";
-        libName = "async_fs";
-        authors = [
-          "Stjepan Glavina <stjepang@gmail.com>"
-        ];
-        license = "Apache-2.0 OR MIT";
-        repository = "https://github.com/smol-rs/async-fs";
-        homepage = "https://github.com/smol-rs/async-fs";
-        dependencies = [
-          {
-            name = "async-lock";
-            packageId = "async-lock 2.8.0";
-          }
-          {
-            name = "blocking";
-            packageId = "blocking";
-          }
-          {
-            name = "futures-lite";
-            packageId = "futures-lite 1.13.0";
-          }
-        ];
-        buildDependencies = [
-          {
-            name = "autocfg";
-            packageId = "autocfg";
-          }
-        ];
-
-      };
-      "async-io 1.13.0" = rec {
-        crateName = "async-io";
-        version = "1.13.0";
-        edition = "2018";
-        sha256 = "1byj7lpw0ahk6k63sbc9859v68f28hpaab41dxsjj1ggjdfv9i8g";
-        libName = "async_io";
-        authors = [
-          "Stjepan Glavina <stjepang@gmail.com>"
-        ];
-        license = "Apache-2.0 OR MIT";
-        repository = "https://github.com/smol-rs/async-io";
-        dependencies = [
-          {
-            name = "async-lock";
-            packageId = "async-lock 2.8.0";
-          }
-          {
-            name = "cfg-if";
-            packageId = "cfg-if 1.0.4";
-          }
-          {
-            name = "concurrent-queue";
-            packageId = "concurrent-queue";
-          }
-          {
-            name = "futures-lite";
-            packageId = "futures-lite 1.13.0";
-          }
-          {
-            name = "log";
-            packageId = "log";
-          }
-          {
-            name = "parking";
-            packageId = "parking";
-          }
-          {
-            name = "polling";
-            packageId = "polling 2.8.0";
-          }
-          {
-            name = "rustix";
-            packageId = "rustix 0.37.28";
-            usesDefaultFeatures = false;
-            features = [ "std" "fs" ];
-          }
-          {
-            name = "slab";
-            packageId = "slab";
-          }
-          {
-            name = "socket2";
-            packageId = "socket2 0.4.10";
-            features = [ "all" ];
-          }
-          {
-            name = "waker-fn";
-            packageId = "waker-fn";
-          }
-        ];
-        buildDependencies = [
-          {
-            name = "autocfg";
-            packageId = "autocfg";
-          }
-        ];
-
-      };
-      "async-io 2.6.0" = rec {
+      "async-io" = rec {
         crateName = "async-io";
         version = "2.6.0";
         edition = "2021";
@@ -1562,7 +1435,7 @@ rec {
           }
           {
             name = "futures-lite";
-            packageId = "futures-lite 2.6.1";
+            packageId = "futures-lite";
             usesDefaultFeatures = false;
           }
           {
@@ -1571,7 +1444,7 @@ rec {
           }
           {
             name = "polling";
-            packageId = "polling 3.11.0";
+            packageId = "polling";
           }
           {
             name = "rustix";
@@ -1600,26 +1473,7 @@ rec {
           "tracing" = [ "dep:tracing" ];
         };
       };
-      "async-lock 2.8.0" = rec {
-        crateName = "async-lock";
-        version = "2.8.0";
-        edition = "2018";
-        sha256 = "0asq5xdzgp3d5m82y5rg7a0k9q0g95jy6mgc7ivl334x7qlp4wi8";
-        libName = "async_lock";
-        authors = [
-          "Stjepan Glavina <stjepang@gmail.com>"
-        ];
-        license = "Apache-2.0 OR MIT";
-        repository = "https://github.com/smol-rs/async-lock";
-        dependencies = [
-          {
-            name = "event-listener";
-            packageId = "event-listener 2.5.3";
-          }
-        ];
-
-      };
-      "async-lock 3.4.2" = rec {
+      "async-lock" = rec {
         crateName = "async-lock";
         version = "3.4.2";
         edition = "2021";
@@ -1633,7 +1487,7 @@ rec {
         dependencies = [
           {
             name = "event-listener";
-            packageId = "event-listener 5.4.2";
+            packageId = "event-listener";
             usesDefaultFeatures = false;
           }
           {
@@ -1653,73 +1507,7 @@ rec {
         };
         resolvedDefaultFeatures = [ "default" "std" ];
       };
-      "async-process 1.8.1" = rec {
-        crateName = "async-process";
-        version = "1.8.1";
-        edition = "2018";
-        sha256 = "126s968lvhg9rlwsnxp7wfzkfn7rl87p0dlvqqlibn081ax3hr7a";
-        libName = "async_process";
-        authors = [
-          "Stjepan Glavina <stjepang@gmail.com>"
-        ];
-        license = "Apache-2.0 OR MIT";
-        repository = "https://github.com/smol-rs/async-process";
-        dependencies = [
-          {
-            name = "async-io";
-            packageId = "async-io 1.13.0";
-            target = { target, features }: (target."unix" or false);
-          }
-          {
-            name = "async-lock";
-            packageId = "async-lock 2.8.0";
-          }
-          {
-            name = "async-signal";
-            packageId = "async-signal";
-            target = { target, features }: (target."unix" or false);
-          }
-          {
-            name = "blocking";
-            packageId = "blocking";
-            target = { target, features }: (target."windows" or false);
-          }
-          {
-            name = "cfg-if";
-            packageId = "cfg-if 1.0.4";
-          }
-          {
-            name = "event-listener";
-            packageId = "event-listener 3.1.0";
-          }
-          {
-            name = "futures-lite";
-            packageId = "futures-lite 1.13.0";
-          }
-          {
-            name = "rustix";
-            packageId = "rustix 0.38.44";
-            usesDefaultFeatures = false;
-            target = { target, features }: (target."unix" or false);
-            features = [ "std" "fs" ];
-          }
-          {
-            name = "windows-sys";
-            packageId = "windows-sys 0.48.0";
-            usesDefaultFeatures = false;
-            target = { target, features }: (target."windows" or false);
-            features = [ "Win32_Foundation" "Win32_System_Threading" ];
-          }
-        ];
-        devDependencies = [
-          {
-            name = "async-io";
-            packageId = "async-io 1.13.0";
-          }
-        ];
-
-      };
-      "async-process 2.5.0" = rec {
+      "async-process" = rec {
         crateName = "async-process";
         version = "2.5.0";
         edition = "2021";
@@ -1738,11 +1526,11 @@ rec {
           }
           {
             name = "async-io";
-            packageId = "async-io 2.6.0";
+            packageId = "async-io";
           }
           {
             name = "async-lock";
-            packageId = "async-lock 3.4.2";
+            packageId = "async-lock";
             target = { target, features }: (target."unix" or false);
           }
           {
@@ -1766,11 +1554,11 @@ rec {
           }
           {
             name = "event-listener";
-            packageId = "event-listener 5.4.2";
+            packageId = "event-listener";
           }
           {
             name = "futures-lite";
-            packageId = "futures-lite 2.6.1";
+            packageId = "futures-lite";
           }
           {
             name = "rustix";
@@ -1859,12 +1647,12 @@ rec {
         dependencies = [
           {
             name = "async-io";
-            packageId = "async-io 2.6.0";
+            packageId = "async-io";
             target = { target, features }: (target."unix" or false);
           }
           {
             name = "async-lock";
-            packageId = "async-lock 3.4.2";
+            packageId = "async-lock";
             target = { target, features }: (target."windows" or false);
           }
           {
@@ -1913,7 +1701,7 @@ rec {
         devDependencies = [
           {
             name = "async-io";
-            packageId = "async-io 2.6.0";
+            packageId = "async-io";
           }
         ];
 
@@ -3087,7 +2875,7 @@ rec {
           }
           {
             name = "futures-lite";
-            packageId = "futures-lite 2.6.1";
+            packageId = "futures-lite";
             usesDefaultFeatures = false;
           }
           {
@@ -3098,7 +2886,7 @@ rec {
         devDependencies = [
           {
             name = "futures-lite";
-            packageId = "futures-lite 2.6.1";
+            packageId = "futures-lite";
           }
         ];
         features = {
@@ -3187,7 +2975,7 @@ rec {
           }
           {
             name = "proc-macro-crate";
-            packageId = "proc-macro-crate 3.5.0";
+            packageId = "proc-macro-crate";
           }
           {
             name = "proc-macro2";
@@ -3660,7 +3448,12 @@ rec {
         crateName = "cgroups-rs";
         version = "0.5.1";
         edition = "2018";
-        sha256 = "16z8wky1kysmbqkic6qara6wr0mbcc8vn4ik9s030788i6x7kbi5";
+        workspace_member = null;
+        src = pkgs.fetchgit {
+          url = "https://github.com/kata-containers/cgroups-rs";
+          rev = "4eb91bc293ec27b0ca33c2c796c1a675d5bf1f0a";
+          sha256 = "1g724h74fa9hifyd9fs33r4ivr5h90y6iz9m395w5my0vmxqz81p";
+        };
         libName = "cgroups_rs";
         authors = [
           "The Kata Containers community <kata-dev@lists.katacontainers.io>"
@@ -3672,8 +3465,16 @@ rec {
         homepage = "https://github.com/kata-containers/cgroups-rs";
         dependencies = [
           {
+            name = "async-io";
+            packageId = "async-io";
+          }
+          {
             name = "bit-vec";
             packageId = "bit-vec 0.6.3";
+          }
+          {
+            name = "futures-lite";
+            packageId = "futures-lite";
           }
           {
             name = "libc";
@@ -3685,9 +3486,9 @@ rec {
           }
           {
             name = "nix";
-            packageId = "nix 0.25.1";
+            packageId = "nix 0.31.3";
             usesDefaultFeatures = false;
-            features = [ "event" "fs" "process" ];
+            features = [ "event" "fs" "process" "signal" "inotify" ];
           }
           {
             name = "oci-spec";
@@ -3710,7 +3511,7 @@ rec {
           }
           {
             name = "nix";
-            packageId = "nix 0.25.1";
+            packageId = "nix 0.31.3";
           }
         ];
         features = {
@@ -5857,7 +5658,7 @@ rec {
           {
             name = "serde";
             packageId = "serde";
-            features = [ "derive" "rc" ];
+            features = [ "derive" "derive" "rc" ];
           }
           {
             name = "vm-superio";
@@ -5941,6 +5742,7 @@ rec {
           {
             name = "serde";
             packageId = "serde";
+            features = [ "derive" ];
           }
           {
             name = "thiserror";
@@ -6078,7 +5880,7 @@ rec {
           {
             name = "serde";
             packageId = "serde";
-            features = [ "derive" "rc" ];
+            features = [ "derive" "derive" "rc" ];
           }
           {
             name = "thiserror";
@@ -6217,7 +6019,7 @@ rec {
           {
             name = "serde";
             packageId = "serde";
-            features = [ "derive" ];
+            features = [ "derive" "derive" ];
           }
           {
             name = "serde_json";
@@ -6327,35 +6129,6 @@ rec {
         };
         resolvedDefaultFeatures = [ "default" "powerfmt" "serde" ];
       };
-      "derivative" = rec {
-        crateName = "derivative";
-        version = "2.2.0";
-        edition = "2015";
-        sha256 = "02vpb81wisk2zh1d5f44szzxamzinqgq2k8ydrfjj2wwkrgdvhzw";
-        procMacro = true;
-        authors = [
-          "mcarton <cartonmartin+git@gmail.com>"
-        ];
-        license = "MIT/Apache-2.0";
-        repository = "https://github.com/mcarton/rust-derivative";
-        dependencies = [
-          {
-            name = "proc-macro2";
-            packageId = "proc-macro2";
-          }
-          {
-            name = "quote";
-            packageId = "quote";
-          }
-          {
-            name = "syn";
-            packageId = "syn 1.0.109";
-            features = [ "visit" "extra-traits" ];
-          }
-        ];
-        features = {
-        };
-      };
       "derive-new" = rec {
         crateName = "derive-new";
         version = "0.5.9";
@@ -6386,6 +6159,38 @@ rec {
           "default" = [ "std" ];
         };
         resolvedDefaultFeatures = [ "default" "std" ];
+      };
+      "derive-where" = rec {
+        crateName = "derive-where";
+        version = "1.7.0";
+        edition = "2021";
+        sha256 = "0rxmyjmci9lf871hxifjrf54x2zdcs5dxj57rn63fxl59s2r8arf";
+        procMacro = true;
+        libName = "derive_where";
+        license = "MIT OR Apache-2.0";
+        repository = "https://github.com/ModProg/derive-where";
+        dependencies = [
+          {
+            name = "proc-macro2";
+            packageId = "proc-macro2";
+            usesDefaultFeatures = false;
+            features = [ "proc-macro" ];
+          }
+          {
+            name = "quote";
+            packageId = "quote";
+            usesDefaultFeatures = false;
+          }
+          {
+            name = "syn";
+            packageId = "syn 3.0.10";
+            usesDefaultFeatures = false;
+            features = [ "clone-impls" "derive" "extra-traits" "full" "parsing" "printing" ];
+          }
+        ];
+        features = {
+          "zeroize-on-drop" = [ "zeroize" ];
+        };
       };
       "derive_builder" = rec {
         crateName = "derive_builder";
@@ -7007,8 +6812,8 @@ rec {
             features = [ "virtio-mmio" ];
           }
           {
-            name = "derivative";
-            packageId = "derivative";
+            name = "derive-where";
+            packageId = "derive-where";
           }
           {
             name = "kata-sys-util";
@@ -7051,7 +6856,7 @@ rec {
           {
             name = "prometheus";
             packageId = "prometheus";
-            features = [ "process" ];
+            features = [ "process" "process" ];
           }
           {
             name = "seccompiler";
@@ -7060,6 +6865,7 @@ rec {
           {
             name = "serde";
             packageId = "serde";
+            features = [ "derive" ];
           }
           {
             name = "serde_derive";
@@ -7587,58 +7393,7 @@ rec {
         };
         resolvedDefaultFeatures = [ "default" "std" ];
       };
-      "event-listener 2.5.3" = rec {
-        crateName = "event-listener";
-        version = "2.5.3";
-        edition = "2018";
-        sha256 = "1q4w3pndc518crld6zsqvvpy9lkzwahp2zgza9kbzmmqh9gif1h2";
-        libName = "event_listener";
-        authors = [
-          "Stjepan Glavina <stjepang@gmail.com>"
-        ];
-        license = "Apache-2.0 OR MIT";
-        repository = "https://github.com/smol-rs/event-listener";
-
-      };
-      "event-listener 3.1.0" = rec {
-        crateName = "event-listener";
-        version = "3.1.0";
-        edition = "2021";
-        sha256 = "1hihkg6ihvb6p9yi7nq11di8mhd5y0iqv81ij6h0rf0fvsy7ff6r";
-        libName = "event_listener";
-        authors = [
-          "Stjepan Glavina <stjepang@gmail.com>"
-        ];
-        license = "Apache-2.0 OR MIT";
-        repository = "https://github.com/smol-rs/event-listener";
-        dependencies = [
-          {
-            name = "concurrent-queue";
-            packageId = "concurrent-queue";
-            usesDefaultFeatures = false;
-          }
-          {
-            name = "parking";
-            packageId = "parking";
-            optional = true;
-            target = { target, features }: (!(builtins.elem "wasm" target."family"));
-          }
-          {
-            name = "pin-project-lite";
-            packageId = "pin-project-lite";
-          }
-        ];
-        features = {
-          "default" = [ "std" ];
-          "parking" = [ "dep:parking" ];
-          "portable-atomic" = [ "portable-atomic-util" "portable_atomic_crate" ];
-          "portable-atomic-util" = [ "dep:portable-atomic-util" ];
-          "portable_atomic_crate" = [ "dep:portable_atomic_crate" ];
-          "std" = [ "concurrent-queue/std" "parking" ];
-        };
-        resolvedDefaultFeatures = [ "default" "parking" "std" ];
-      };
-      "event-listener 5.4.2" = rec {
+      "event-listener" = rec {
         crateName = "event-listener";
         version = "5.4.2";
         edition = "2021";
@@ -7688,7 +7443,7 @@ rec {
         dependencies = [
           {
             name = "event-listener";
-            packageId = "event-listener 5.4.2";
+            packageId = "event-listener";
             usesDefaultFeatures = false;
           }
           {
@@ -7798,34 +7553,7 @@ rec {
         };
         resolvedDefaultFeatures = [ "default" "perf" "std" "unicode" "variable-lookbehinds" ];
       };
-      "fastrand 1.9.0" = rec {
-        crateName = "fastrand";
-        version = "1.9.0";
-        edition = "2018";
-        sha256 = "1gh12m56265ihdbzh46bhh0jf74i197wm51jg1cw75q7ggi96475";
-        authors = [
-          "Stjepan Glavina <stjepang@gmail.com>"
-        ];
-        license = "Apache-2.0 OR MIT";
-        repository = "https://github.com/smol-rs/fastrand";
-        dependencies = [
-          {
-            name = "instant";
-            packageId = "instant";
-            target = { target, features }: (("wasm32" == target."arch" or null) && (!("wasi" == target."os" or null)));
-          }
-        ];
-        devDependencies = [
-          {
-            name = "instant";
-            packageId = "instant";
-            target = { target, features }: (("wasm32" == target."arch" or null) && (!("wasi" == target."os" or null)));
-            features = [ "wasm-bindgen" ];
-          }
-        ];
-
-      };
-      "fastrand 2.4.1" = rec {
+      "fastrand" = rec {
         crateName = "fastrand";
         version = "2.4.1";
         edition = "2018";
@@ -8479,67 +8207,7 @@ rec {
         };
         resolvedDefaultFeatures = [ "default" "std" ];
       };
-      "futures-lite 1.13.0" = rec {
-        crateName = "futures-lite";
-        version = "1.13.0";
-        edition = "2018";
-        sha256 = "1kkbqhaib68nzmys2dc8j9fl2bwzf2s91jfk13lb2q3nwhfdbaa9";
-        libName = "futures_lite";
-        authors = [
-          "Stjepan Glavina <stjepang@gmail.com>"
-          "Contributors to futures-rs"
-        ];
-        license = "Apache-2.0 OR MIT";
-        repository = "https://github.com/smol-rs/futures-lite";
-        homepage = "https://github.com/smol-rs/futures-lite";
-        dependencies = [
-          {
-            name = "fastrand";
-            packageId = "fastrand 1.9.0";
-            optional = true;
-          }
-          {
-            name = "futures-core";
-            packageId = "futures-core";
-            usesDefaultFeatures = false;
-          }
-          {
-            name = "futures-io";
-            packageId = "futures-io";
-            optional = true;
-          }
-          {
-            name = "memchr";
-            packageId = "memchr";
-            optional = true;
-          }
-          {
-            name = "parking";
-            packageId = "parking";
-            optional = true;
-          }
-          {
-            name = "pin-project-lite";
-            packageId = "pin-project-lite";
-          }
-          {
-            name = "waker-fn";
-            packageId = "waker-fn";
-            optional = true;
-          }
-        ];
-        features = {
-          "default" = [ "std" ];
-          "fastrand" = [ "dep:fastrand" ];
-          "futures-io" = [ "dep:futures-io" ];
-          "memchr" = [ "dep:memchr" ];
-          "parking" = [ "dep:parking" ];
-          "std" = [ "alloc" "fastrand" "futures-io" "parking" "memchr" "waker-fn" ];
-          "waker-fn" = [ "dep:waker-fn" ];
-        };
-        resolvedDefaultFeatures = [ "alloc" "default" "fastrand" "futures-io" "memchr" "parking" "std" "waker-fn" ];
-      };
-      "futures-lite 2.6.1" = rec {
+      "futures-lite" = rec {
         crateName = "futures-lite";
         version = "2.6.1";
         edition = "2021";
@@ -8555,7 +8223,7 @@ rec {
         dependencies = [
           {
             name = "fastrand";
-            packageId = "fastrand 2.4.1";
+            packageId = "fastrand";
             optional = true;
             usesDefaultFeatures = false;
           }
@@ -9719,26 +9387,7 @@ rec {
         repository = "https://github.com/withoutboats/heck";
 
       };
-      "hermit-abi 0.3.9" = rec {
-        crateName = "hermit-abi";
-        version = "0.3.9";
-        edition = "2021";
-        sha256 = "092hxjbjnq5fmz66grd9plxd0sh6ssg5fhgwwwqbrzgzkjwdycfj";
-        libName = "hermit_abi";
-        authors = [
-          "Stefan Lankes"
-        ];
-        license = "MIT OR Apache-2.0";
-        repository = "https://github.com/hermit-os/hermit-rs";
-        features = {
-          "alloc" = [ "dep:alloc" ];
-          "compiler_builtins" = [ "dep:compiler_builtins" ];
-          "core" = [ "dep:core" ];
-          "rustc-dep-of-std" = [ "core" "alloc" "compiler_builtins/rustc-dep-of-std" ];
-        };
-        resolvedDefaultFeatures = [ "default" ];
-      };
-      "hermit-abi 0.5.2" = rec {
+      "hermit-abi" = rec {
         crateName = "hermit-abi";
         version = "0.5.2";
         edition = "2021";
@@ -11711,30 +11360,6 @@ rec {
         ];
 
       };
-      "instant" = rec {
-        crateName = "instant";
-        version = "0.1.13";
-        edition = "2018";
-        sha256 = "08h27kzvb5jw74mh0ajv0nv9ggwvgqm8ynjsn2sa9jsks4cjh970";
-        authors = [
-          "sebcrozet <developer@crozet.re>"
-        ];
-        license = "BSD-3-Clause";
-        repository = "https://github.com/sebcrozet/instant";
-        dependencies = [
-          {
-            name = "cfg-if";
-            packageId = "cfg-if 1.0.4";
-          }
-        ];
-        features = {
-          "js-sys" = [ "dep:js-sys" ];
-          "stdweb" = [ "dep:stdweb" ];
-          "wasm-bindgen" = [ "js-sys" "wasm-bindgen_rs" "web-sys" ];
-          "wasm-bindgen_rs" = [ "dep:wasm-bindgen_rs" ];
-          "web-sys" = [ "dep:web-sys" ];
-        };
-      };
       "integer-encoding" = rec {
         crateName = "integer-encoding";
         version = "3.0.4";
@@ -11753,53 +11378,6 @@ rec {
           "tokio" = [ "dep:tokio" ];
           "tokio_async" = [ "tokio" "async-trait" ];
         };
-      };
-      "io-lifetimes" = rec {
-        crateName = "io-lifetimes";
-        version = "1.0.11";
-        edition = "2018";
-        sha256 = "1hph5lz4wd3drnn6saakwxr497liznpfnv70via6s0v8x6pbkrza";
-        libName = "io_lifetimes";
-        authors = [
-          "Dan Gohman <dev@sunfishcode.online>"
-        ];
-        license = "Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT";
-        repository = "https://github.com/sunfishcode/io-lifetimes";
-        dependencies = [
-          {
-            name = "hermit-abi";
-            packageId = "hermit-abi 0.3.9";
-            optional = true;
-            target = { target, features }: ("hermit" == target."os" or null);
-          }
-          {
-            name = "libc";
-            packageId = "libc";
-            optional = true;
-            target = { target, features }: (!(target."windows" or false));
-          }
-          {
-            name = "windows-sys";
-            packageId = "windows-sys 0.48.0";
-            optional = true;
-            target = { target, features }: (target."windows" or false);
-            features = [ "Win32_Foundation" "Win32_Storage_FileSystem" "Win32_Networking_WinSock" "Win32_Security" "Win32_System_IO" "Win32_System_Threading" ];
-          }
-        ];
-        features = {
-          "async-std" = [ "dep:async-std" ];
-          "close" = [ "libc" "hermit-abi" "windows-sys" ];
-          "default" = [ "close" ];
-          "fs-err" = [ "dep:fs-err" ];
-          "hermit-abi" = [ "dep:hermit-abi" ];
-          "libc" = [ "dep:libc" ];
-          "mio" = [ "dep:mio" ];
-          "os_pipe" = [ "dep:os_pipe" ];
-          "socket2" = [ "dep:socket2" ];
-          "tokio" = [ "dep:tokio" ];
-          "windows-sys" = [ "dep:windows-sys" ];
-        };
-        resolvedDefaultFeatures = [ "close" "hermit-abi" "libc" "windows-sys" ];
       };
       "io-uring" = rec {
         crateName = "io-uring";
@@ -11925,7 +11503,7 @@ rec {
         dependencies = [
           {
             name = "hermit-abi";
-            packageId = "hermit-abi 0.5.2";
+            packageId = "hermit-abi";
             target = { target, features }: ("hermit" == target."os" or null);
           }
           {
@@ -12824,8 +12402,8 @@ rec {
             packageId = "container-device-interface";
           }
           {
-            name = "derivative";
-            packageId = "derivative";
+            name = "derive-where";
+            packageId = "derive-where";
           }
           {
             name = "futures";
@@ -13598,12 +13176,13 @@ rec {
             packageId = "walkdir";
           }
           {
-            name = "zstd";
-            packageId = "zstd 0.13.3";
+            name = "zbus";
+            packageId = "zbus 6.2.1";
+            usesDefaultFeatures = false;
           }
           {
-            name = "zvariant";
-            packageId = "zvariant 5.13.1";
+            name = "zstd";
+            packageId = "zstd 0.13.4";
           }
         ];
         devDependencies = [
@@ -14802,25 +14381,6 @@ rec {
         };
         resolvedDefaultFeatures = [ "auxvec" "elf" "errno" "general" "if_ether" "ioctl" "net" "netlink" "no_std" "prctl" "system" "xdp" ];
       };
-      "linux-raw-sys 0.3.8" = rec {
-        crateName = "linux-raw-sys";
-        version = "0.3.8";
-        edition = "2018";
-        sha256 = "068mbigb3frrxvbi5g61lx25kksy98f2qgkvc4xg8zxznwp98lzg";
-        libName = "linux_raw_sys";
-        authors = [
-          "Dan Gohman <dev@sunfishcode.online>"
-        ];
-        license = "Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT";
-        repository = "https://github.com/sunfishcode/linux-raw-sys";
-        features = {
-          "compiler_builtins" = [ "dep:compiler_builtins" ];
-          "core" = [ "dep:core" ];
-          "default" = [ "std" "general" "errno" ];
-          "rustc-dep-of-std" = [ "core" "compiler_builtins" "no_std" ];
-        };
-        resolvedDefaultFeatures = [ "errno" "general" "ioctl" "no_std" ];
-      };
       "linux-raw-sys 0.4.15" = rec {
         crateName = "linux-raw-sys";
         version = "0.4.15";
@@ -15939,56 +15499,6 @@ rec {
         };
         resolvedDefaultFeatures = [ "acct" "aio" "default" "dir" "env" "event" "feature" "fs" "hostname" "inotify" "ioctl" "kmod" "memoffset" "mman" "mount" "mqueue" "net" "personality" "poll" "process" "pthread" "ptrace" "quota" "reboot" "resource" "sched" "signal" "socket" "term" "time" "ucontext" "uio" "user" "zerocopy" ];
       };
-      "nix 0.25.1" = rec {
-        crateName = "nix";
-        version = "0.25.1";
-        edition = "2018";
-        sha256 = "1r4vyp5g1lxzpig31bkrhxdf2bggb4nvk405x5gngzfvwxqgyipk";
-        authors = [
-          "The nix-rust Project Developers"
-        ];
-        license = "MIT";
-        repository = "https://github.com/nix-rust/nix";
-        dependencies = [
-          {
-            name = "bitflags";
-            packageId = "bitflags 1.3.2";
-          }
-          {
-            name = "cfg-if";
-            packageId = "cfg-if 1.0.4";
-          }
-          {
-            name = "libc";
-            packageId = "libc";
-            features = [ "extra_traits" ];
-          }
-        ];
-        buildDependencies = [
-          {
-            name = "autocfg";
-            packageId = "autocfg";
-          }
-        ];
-        features = {
-          "aio" = [ "pin-utils" ];
-          "default" = [ "acct" "aio" "dir" "env" "event" "feature" "fs" "hostname" "inotify" "ioctl" "kmod" "mman" "mount" "mqueue" "net" "personality" "poll" "process" "pthread" "ptrace" "quota" "reboot" "resource" "sched" "signal" "socket" "term" "time" "ucontext" "uio" "user" "zerocopy" ];
-          "dir" = [ "fs" ];
-          "memoffset" = [ "dep:memoffset" ];
-          "mount" = [ "uio" ];
-          "mqueue" = [ "fs" ];
-          "net" = [ "socket" ];
-          "pin-utils" = [ "dep:pin-utils" ];
-          "ptrace" = [ "process" ];
-          "sched" = [ "process" ];
-          "signal" = [ "process" ];
-          "socket" = [ "memoffset" ];
-          "ucontext" = [ "signal" ];
-          "user" = [ "feature" ];
-          "zerocopy" = [ "fs" "uio" ];
-        };
-        resolvedDefaultFeatures = [ "event" "fs" "process" ];
-      };
       "nix 0.26.4" = rec {
         crateName = "nix";
         version = "0.26.4";
@@ -16144,7 +15654,7 @@ rec {
           "user" = [ "feature" ];
           "zerocopy" = [ "fs" "uio" ];
         };
-        resolvedDefaultFeatures = [ "default" "event" "feature" "fs" "hostname" "ioctl" "memoffset" "mman" "mount" "poll" "process" "reboot" "sched" "signal" "socket" "term" "uio" "user" ];
+        resolvedDefaultFeatures = [ "default" "event" "feature" "fs" "hostname" "inotify" "ioctl" "memoffset" "mman" "mount" "poll" "process" "reboot" "sched" "signal" "socket" "term" "uio" "user" ];
       };
       "nom" = rec {
         crateName = "nom";
@@ -16523,7 +16033,7 @@ rec {
         dependencies = [
           {
             name = "hermit-abi";
-            packageId = "hermit-abi 0.5.2";
+            packageId = "hermit-abi";
             target = { target, features }: ("hermit" == target."os" or null);
           }
           {
@@ -19141,6 +18651,16 @@ rec {
             name = "serde_json";
             packageId = "serde_json";
           }
+          {
+            name = "tempfile";
+            packageId = "tempfile";
+          }
+        ];
+        devDependencies = [
+          {
+            name = "rstest";
+            packageId = "rstest";
+          }
         ];
 
       };
@@ -19528,7 +19048,7 @@ rec {
           }
           {
             name = "fastrand";
-            packageId = "fastrand 2.4.1";
+            packageId = "fastrand";
             usesDefaultFeatures = false;
           }
           {
@@ -19643,64 +19163,7 @@ rec {
         ];
 
       };
-      "polling 2.8.0" = rec {
-        crateName = "polling";
-        version = "2.8.0";
-        edition = "2018";
-        sha256 = "1kixxfq1af1k7gkmmk9yv4j2krpp4fji2r8j4cz6p6d7ihz34bab";
-        authors = [
-          "Stjepan Glavina <stjepang@gmail.com>"
-        ];
-        license = "Apache-2.0 OR MIT";
-        repository = "https://github.com/smol-rs/polling";
-        dependencies = [
-          {
-            name = "bitflags";
-            packageId = "bitflags 1.3.2";
-            target = { target, features }: (target."windows" or false);
-          }
-          {
-            name = "cfg-if";
-            packageId = "cfg-if 1.0.4";
-          }
-          {
-            name = "concurrent-queue";
-            packageId = "concurrent-queue";
-            target = { target, features }: (target."windows" or false);
-          }
-          {
-            name = "libc";
-            packageId = "libc";
-            target = { target, features }: ((target."unix" or false) || ("fuchsia" == target."os" or null) || ("vxworks" == target."os" or null));
-          }
-          {
-            name = "log";
-            packageId = "log";
-          }
-          {
-            name = "pin-project-lite";
-            packageId = "pin-project-lite";
-            target = { target, features }: (target."windows" or false);
-          }
-          {
-            name = "windows-sys";
-            packageId = "windows-sys 0.48.0";
-            target = { target, features }: (target."windows" or false);
-            features = [ "Win32_Foundation" "Win32_Networking_WinSock" "Win32_Storage_FileSystem" "Win32_System_IO" "Win32_System_LibraryLoader" "Win32_System_Threading" "Win32_System_WindowsProgramming" ];
-          }
-        ];
-        buildDependencies = [
-          {
-            name = "autocfg";
-            packageId = "autocfg";
-          }
-        ];
-        features = {
-          "default" = [ "std" ];
-        };
-        resolvedDefaultFeatures = [ "default" "std" ];
-      };
-      "polling 3.11.0" = rec {
+      "polling" = rec {
         crateName = "polling";
         version = "3.11.0";
         edition = "2021";
@@ -19723,7 +19186,7 @@ rec {
           }
           {
             name = "hermit-abi";
-            packageId = "hermit-abi 0.5.2";
+            packageId = "hermit-abi";
             target = { target, features }: ("hermit" == target."os" or null);
           }
           {
@@ -20021,30 +19484,7 @@ rec {
         ];
 
       };
-      "proc-macro-crate 1.3.1" = rec {
-        crateName = "proc-macro-crate";
-        version = "1.3.1";
-        edition = "2021";
-        sha256 = "069r1k56bvgk0f58dm5swlssfcp79im230affwk6d9ck20g04k3z";
-        libName = "proc_macro_crate";
-        authors = [
-          "Bastian Köcher <git@kchr.de>"
-        ];
-        license = "MIT OR Apache-2.0";
-        repository = "https://github.com/bkchr/proc-macro-crate";
-        dependencies = [
-          {
-            name = "once_cell";
-            packageId = "once_cell";
-          }
-          {
-            name = "toml_edit";
-            packageId = "toml_edit 0.19.15";
-          }
-        ];
-
-      };
-      "proc-macro-crate 3.5.0" = rec {
+      "proc-macro-crate" = rec {
         crateName = "proc-macro-crate";
         version = "3.5.0";
         edition = "2021";
@@ -23131,7 +22571,7 @@ rec {
           }
           {
             name = "futures-lite";
-            packageId = "futures-lite 2.6.1";
+            packageId = "futures-lite";
           }
           {
             name = "hex";
@@ -23623,7 +23063,7 @@ rec {
           }
           {
             name = "proc-macro-crate";
-            packageId = "proc-macro-crate 3.5.0";
+            packageId = "proc-macro-crate";
             optional = true;
           }
           {
@@ -24245,130 +23685,6 @@ rec {
         ];
 
       };
-      "rustix 0.37.28" = rec {
-        crateName = "rustix";
-        version = "0.37.28";
-        edition = "2018";
-        sha256 = "1dn131z1vj1ani37acirby3rwh6ksm3m1qdv8k554xxrg39nb4ai";
-        authors = [
-          "Dan Gohman <dev@sunfishcode.online>"
-          "Jakub Konka <kubkon@jakubkonka.com>"
-        ];
-        license = "Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT";
-        repository = "https://github.com/bytecodealliance/rustix";
-        dependencies = [
-          {
-            name = "bitflags";
-            packageId = "bitflags 1.3.2";
-          }
-          {
-            name = "errno";
-            packageId = "errno";
-            rename = "libc_errno";
-            optional = true;
-            usesDefaultFeatures = false;
-            target = { target, features }: ((!(target."rustix_use_libc" or false)) && (!(target."miri" or false)) && ("linux" == target."os" or null) && (("x86" == target."arch" or null) || (("x86_64" == target."arch" or null) && ("64" == target."pointer_width" or null)) || (("little" == target."endian" or null) && (("arm" == target."arch" or null) || (("aarch64" == target."arch" or null) && ("64" == target."pointer_width" or null)) || ("powerpc64" == target."arch" or null) || ("riscv64" == target."arch" or null) || ("mips" == target."arch" or null) || ("mips64" == target."arch" or null)))));
-          }
-          {
-            name = "errno";
-            packageId = "errno";
-            rename = "libc_errno";
-            usesDefaultFeatures = false;
-            target = { target, features }: ((!(target."windows" or false)) && ((target."rustix_use_libc" or false) || (target."miri" or false) || (!(("linux" == target."os" or null) && (("x86" == target."arch" or null) || (("x86_64" == target."arch" or null) && ("64" == target."pointer_width" or null)) || (("little" == target."endian" or null) && (("arm" == target."arch" or null) || (("aarch64" == target."arch" or null) && ("64" == target."pointer_width" or null)) || ("powerpc64" == target."arch" or null) || ("riscv64" == target."arch" or null) || ("mips" == target."arch" or null) || ("mips64" == target."arch" or null))))))));
-          }
-          {
-            name = "errno";
-            packageId = "errno";
-            rename = "libc_errno";
-            usesDefaultFeatures = false;
-            target = { target, features }: (target."windows" or false);
-          }
-          {
-            name = "io-lifetimes";
-            packageId = "io-lifetimes";
-            optional = true;
-            usesDefaultFeatures = false;
-            features = [ "close" ];
-          }
-          {
-            name = "libc";
-            packageId = "libc";
-            optional = true;
-            target = { target, features }: ((!(target."rustix_use_libc" or false)) && (!(target."miri" or false)) && ("linux" == target."os" or null) && (("x86" == target."arch" or null) || (("x86_64" == target."arch" or null) && ("64" == target."pointer_width" or null)) || (("little" == target."endian" or null) && (("arm" == target."arch" or null) || (("aarch64" == target."arch" or null) && ("64" == target."pointer_width" or null)) || ("powerpc64" == target."arch" or null) || ("riscv64" == target."arch" or null) || ("mips" == target."arch" or null) || ("mips64" == target."arch" or null)))));
-            features = [ "extra_traits" ];
-          }
-          {
-            name = "libc";
-            packageId = "libc";
-            target = { target, features }: ((!(target."windows" or false)) && ((target."rustix_use_libc" or false) || (target."miri" or false) || (!(("linux" == target."os" or null) && (("x86" == target."arch" or null) || (("x86_64" == target."arch" or null) && ("64" == target."pointer_width" or null)) || (("little" == target."endian" or null) && (("arm" == target."arch" or null) || (("aarch64" == target."arch" or null) && ("64" == target."pointer_width" or null)) || ("powerpc64" == target."arch" or null) || ("riscv64" == target."arch" or null) || ("mips" == target."arch" or null) || ("mips64" == target."arch" or null))))))));
-            features = [ "extra_traits" ];
-          }
-          {
-            name = "linux-raw-sys";
-            packageId = "linux-raw-sys 0.3.8";
-            usesDefaultFeatures = false;
-            target = { target, features }: ((("android" == target."os" or null) || ("linux" == target."os" or null)) && ((target."rustix_use_libc" or false) || (target."miri" or false) || (!(("linux" == target."os" or null) && (("x86" == target."arch" or null) || (("x86_64" == target."arch" or null) && ("64" == target."pointer_width" or null)) || (("little" == target."endian" or null) && (("arm" == target."arch" or null) || (("aarch64" == target."arch" or null) && ("64" == target."pointer_width" or null)) || ("powerpc64" == target."arch" or null) || ("riscv64" == target."arch" or null) || ("mips" == target."arch" or null) || ("mips64" == target."arch" or null))))))));
-            features = [ "general" "ioctl" "no_std" ];
-          }
-          {
-            name = "linux-raw-sys";
-            packageId = "linux-raw-sys 0.3.8";
-            usesDefaultFeatures = false;
-            target = { target, features }: ((!(target."rustix_use_libc" or false)) && (!(target."miri" or false)) && ("linux" == target."os" or null) && (("x86" == target."arch" or null) || (("x86_64" == target."arch" or null) && ("64" == target."pointer_width" or null)) || (("little" == target."endian" or null) && (("arm" == target."arch" or null) || (("aarch64" == target."arch" or null) && ("64" == target."pointer_width" or null)) || ("powerpc64" == target."arch" or null) || ("riscv64" == target."arch" or null) || ("mips" == target."arch" or null) || ("mips64" == target."arch" or null)))));
-            features = [ "general" "errno" "ioctl" "no_std" ];
-          }
-          {
-            name = "windows-sys";
-            packageId = "windows-sys 0.48.0";
-            target = { target, features }: (target."windows" or false);
-            features = [ "Win32_Foundation" "Win32_Networking_WinSock" "Win32_NetworkManagement_IpHelper" "Win32_System_Threading" ];
-          }
-        ];
-        devDependencies = [
-          {
-            name = "errno";
-            packageId = "errno";
-            rename = "libc_errno";
-            usesDefaultFeatures = false;
-          }
-          {
-            name = "io-lifetimes";
-            packageId = "io-lifetimes";
-            usesDefaultFeatures = false;
-            features = [ "close" ];
-          }
-          {
-            name = "libc";
-            packageId = "libc";
-          }
-        ];
-        features = {
-          "all-apis" = [ "fs" "io_uring" "mm" "net" "param" "process" "procfs" "pty" "rand" "runtime" "termios" "thread" "time" ];
-          "all-impls" = [ "os_pipe" "fs-err" ];
-          "alloc" = [ "dep:alloc" ];
-          "cc" = [ "dep:cc" ];
-          "compiler_builtins" = [ "dep:compiler_builtins" ];
-          "core" = [ "dep:core" ];
-          "default" = [ "std" "use-libc-auxv" ];
-          "fs-err" = [ "io-lifetimes/fs-err" ];
-          "io-lifetimes" = [ "dep:io-lifetimes" ];
-          "io_uring" = [ "fs" "net" ];
-          "itoa" = [ "dep:itoa" ];
-          "libc" = [ "dep:libc" ];
-          "libc_errno" = [ "dep:libc_errno" ];
-          "linux_latest" = [ "linux_4_11" ];
-          "once_cell" = [ "dep:once_cell" ];
-          "os_pipe" = [ "io-lifetimes/os_pipe" ];
-          "param" = [ "fs" ];
-          "procfs" = [ "once_cell" "itoa" "fs" ];
-          "pty" = [ "itoa" "fs" ];
-          "rustc-dep-of-std" = [ "core" "alloc" "compiler_builtins" "linux-raw-sys/rustc-dep-of-std" "bitflags/rustc-dep-of-std" ];
-          "std" = [ "io-lifetimes" ];
-          "use-libc" = [ "libc_errno" "libc" ];
-          "use-libc-auxv" = [ "libc" ];
-        };
-        resolvedDefaultFeatures = [ "fs" "io-lifetimes" "std" ];
-      };
       "rustix 0.38.44" = rec {
         crateName = "rustix";
         version = "0.38.44";
@@ -24739,7 +24055,7 @@ rec {
           }
           {
             name = "zbus";
-            packageId = "zbus 3.15.2";
+            packageId = "zbus 5.18.0";
           }
         ];
         devDependencies = [
@@ -25044,9 +24360,9 @@ rec {
       };
       "rustls-webpki" = rec {
         crateName = "rustls-webpki";
-        version = "0.103.15";
+        version = "0.103.16";
         edition = "2021";
-        sha256 = "1hhanq3lz384v4nccacnjfwsyy99n3yc6m6iw8kljz8yicfwzhzk";
+        sha256 = "10djm2f00xzi5qlbcfqjhhn2smk2h9aw8b4l74qncz4xsfvb2hs4";
         libName = "webpki";
         license = "ISC";
         repository = "https://github.com/rustls/webpki";
@@ -27733,7 +27049,7 @@ rec {
           "quote" = [ "dep:quote" ];
           "test" = [ "syn-test-suite/all-features" ];
         };
-        resolvedDefaultFeatures = [ "clone-impls" "default" "derive" "extra-traits" "fold" "full" "parsing" "printing" "proc-macro" "quote" "visit" ];
+        resolvedDefaultFeatures = [ "clone-impls" "default" "derive" "extra-traits" "full" "parsing" "printing" "proc-macro" "quote" ];
       };
       "syn 2.0.117" = rec {
         crateName = "syn";
@@ -27769,6 +27085,41 @@ rec {
           "test" = [ "syn-test-suite/all-features" ];
         };
         resolvedDefaultFeatures = [ "clone-impls" "default" "derive" "extra-traits" "fold" "full" "parsing" "printing" "proc-macro" "visit" "visit-mut" ];
+      };
+      "syn 3.0.10" = rec {
+        crateName = "syn";
+        version = "3.0.10";
+        edition = "2021";
+        sha256 = "0ygaz8ccgap0vb0faifk1xv1p2sayg490r038fab1c57lfzcrsaa";
+        authors = [
+          "David Tolnay <dtolnay@gmail.com>"
+        ];
+        license = "MIT OR Apache-2.0";
+        repository = "https://github.com/dtolnay/syn";
+        dependencies = [
+          {
+            name = "proc-macro2";
+            packageId = "proc-macro2";
+            usesDefaultFeatures = false;
+          }
+          {
+            name = "quote";
+            packageId = "quote";
+            optional = true;
+            usesDefaultFeatures = false;
+          }
+          {
+            name = "unicode-ident";
+            packageId = "unicode-ident";
+          }
+        ];
+        features = {
+          "default" = [ "derive" "parsing" "printing" "clone-impls" "proc-macro" ];
+          "printing" = [ "dep:quote" ];
+          "proc-macro" = [ "proc-macro2/proc-macro" "quote?/proc-macro" ];
+          "test" = [ "syn-test-suite/all-features" ];
+        };
+        resolvedDefaultFeatures = [ "clone-impls" "default" "derive" "extra-traits" "full" "parsing" "printing" "proc-macro" ];
       };
       "sync_wrapper 0.1.2" = rec {
         crateName = "sync_wrapper";
@@ -28158,7 +27509,7 @@ rec {
         dependencies = [
           {
             name = "fastrand";
-            packageId = "fastrand 2.4.1";
+            packageId = "fastrand";
           }
           {
             name = "getrandom";
@@ -28690,9 +28041,9 @@ rec {
       };
       "tokio" = rec {
         crateName = "tokio";
-        version = "1.52.2";
+        version = "1.54.1";
         edition = "2021";
-        sha256 = "11l3s4kn0f0da91pvhy62c9yfi03578j3wycqnrcvm8r7xc7h2hi";
+        sha256 = "18wn0c3yvy6ld8yis0fw6rqkc4rwnmv5mav4fan6zljqa8jx6bxm";
         authors = [
           "Tokio Contributors <team@tokio.rs>"
         ];
@@ -28756,7 +28107,7 @@ rec {
             name = "socket2";
             packageId = "socket2 0.6.3";
             optional = true;
-            target = { target, features }: ((!(builtins.elem "wasm" target."family")) || (("wasi" == target."os" or null) && (!("p1" == target."env" or null))));
+            target = { target, features }: ((!(builtins.elem "wasm" target."family")) || ("emscripten" == target."os" or null) || (("wasi" == target."os" or null) && (!("p1" == target."env" or null))));
             features = [ "all" ];
           }
           {
@@ -29280,38 +28631,6 @@ rec {
           "std" = [ "alloc" "serde_core?/std" ];
         };
         resolvedDefaultFeatures = [ "alloc" "default" "serde" "std" ];
-      };
-      "toml_edit 0.19.15" = rec {
-        crateName = "toml_edit";
-        version = "0.19.15";
-        edition = "2021";
-        sha256 = "08bl7rp5g6jwmfpad9s8jpw8wjrciadpnbaswgywpr9hv9qbfnqv";
-        authors = [
-          "Andronik Ordian <write@reusable.software>"
-          "Ed Page <eopage@gmail.com>"
-        ];
-        license = "MIT OR Apache-2.0";
-        repository = "https://github.com/toml-rs/toml";
-        dependencies = [
-          {
-            name = "indexmap";
-            packageId = "indexmap 2.14.0";
-            features = [ "std" ];
-          }
-          {
-            name = "toml_datetime";
-            packageId = "toml_datetime 0.6.11";
-          }
-          {
-            name = "winnow";
-            packageId = "winnow 0.5.40";
-          }
-        ];
-        features = {
-          "perf" = [ "dep:kstring" ];
-          "serde" = [ "dep:serde" "toml_datetime/serde" "dep:serde_spanned" ];
-        };
-        resolvedDefaultFeatures = [ "default" ];
       };
       "toml_edit 0.22.27" = rec {
         crateName = "toml_edit";
@@ -31635,6 +30954,10 @@ rec {
         ];
         devDependencies = [
           {
+            name = "rstest";
+            packageId = "rstest";
+          }
+          {
             name = "tempfile";
             packageId = "tempfile";
           }
@@ -31961,23 +31284,6 @@ rec {
           }
         ];
 
-      };
-      "waker-fn" = rec {
-        crateName = "waker-fn";
-        version = "1.2.0";
-        edition = "2018";
-        sha256 = "1dvk0qsv88kiq22x8w0qz0k9nyrxxm5a9a9czdwdvvhcvjh12wii";
-        libName = "waker_fn";
-        authors = [
-          "Stjepan Glavina <stjepang@gmail.com>"
-        ];
-        license = "Apache-2.0 OR MIT";
-        repository = "https://github.com/smol-rs/waker-fn";
-        homepage = "https://github.com/smol-rs/waker-fn";
-        features = {
-          "portable-atomic" = [ "portable-atomic-util" ];
-          "portable-atomic-util" = [ "dep:portable-atomic-util" ];
-        };
       };
       "walkdir" = rec {
         crateName = "walkdir";
@@ -32987,9 +32293,9 @@ rec {
       };
       "webpki-root-certs" = rec {
         crateName = "webpki-root-certs";
-        version = "1.0.7";
+        version = "1.0.11";
         edition = "2021";
-        sha256 = "0b59x5mzsilk42w59nif3lfhc24pgzb0v35pi6p01qy37z7424gk";
+        sha256 = "0apn96djpc8yj1cp9scvqd8a5wd93ncxla4liwp18360mdjhx7g4";
         libName = "webpki_root_certs";
         license = "CDLA-Permissive-2.0";
         repository = "https://github.com/rustls/webpki-roots";
@@ -33091,7 +32397,7 @@ rec {
         features = {
           "debug" = [ "impl-debug" ];
         };
-        resolvedDefaultFeatures = [ "cfg" "errhandlingapi" "evntrace" "fileapi" "handleapi" "in6addr" "inaddr" "ioapiset" "iphlpapi" "memoryapi" "minwinbase" "minwindef" "namedpipeapi" "ntsecapi" "processenv" "processthreadsapi" "profileapi" "sddl" "securitybaseapi" "std" "stringapiset" "synchapi" "sysinfoapi" "tcpmib" "winbase" "windef" "winerror" "winioctl" "winnt" "winsock2" "ws2ipdef" "ws2tcpip" ];
+        resolvedDefaultFeatures = [ "cfg" "errhandlingapi" "evntrace" "fileapi" "handleapi" "in6addr" "inaddr" "ioapiset" "minwinbase" "minwindef" "namedpipeapi" "ntsecapi" "processenv" "processthreadsapi" "profileapi" "std" "stringapiset" "synchapi" "sysinfoapi" "winbase" "windef" "winerror" "winioctl" "winnt" "ws2ipdef" "ws2tcpip" ];
       };
       "winapi-i686-pc-windows-gnu" = rec {
         crateName = "winapi-i686-pc-windows-gnu";
@@ -34398,7 +33704,7 @@ rec {
           "Win32_Web" = [ "Win32" ];
           "Win32_Web_InternetExplorer" = [ "Win32_Web" ];
         };
-        resolvedDefaultFeatures = [ "Win32" "Win32_Foundation" "Win32_NetworkManagement" "Win32_NetworkManagement_IpHelper" "Win32_Networking" "Win32_Networking_WinSock" "Win32_Security" "Win32_Storage" "Win32_Storage_FileSystem" "Win32_System" "Win32_System_IO" "Win32_System_LibraryLoader" "Win32_System_Pipes" "Win32_System_Threading" "Win32_System_WindowsProgramming" "default" ];
+        resolvedDefaultFeatures = [ "Win32" "Win32_Foundation" "Win32_Networking" "Win32_Networking_WinSock" "Win32_Security" "Win32_Storage" "Win32_Storage_FileSystem" "Win32_System" "Win32_System_IO" "Win32_System_Pipes" "Win32_System_Threading" "Win32_System_WindowsProgramming" "default" ];
       };
       "windows-sys 0.52.0" = rec {
         crateName = "windows-sys";
@@ -34909,7 +34215,7 @@ rec {
           "Win32_Web" = [ "Win32" ];
           "Win32_Web_InternetExplorer" = [ "Win32_Web" ];
         };
-        resolvedDefaultFeatures = [ "Win32" "Win32_Foundation" "Win32_NetworkManagement" "Win32_NetworkManagement_IpHelper" "Win32_Networking" "Win32_Networking_WinSock" "Win32_System" "Win32_System_Com" "Win32_System_IO" "Win32_System_Threading" "Win32_UI" "Win32_UI_Shell" "default" ];
+        resolvedDefaultFeatures = [ "Win32" "Win32_Foundation" "Win32_NetworkManagement" "Win32_NetworkManagement_IpHelper" "Win32_Networking" "Win32_Networking_WinSock" "Win32_System" "Win32_System_IO" "Win32_System_Threading" "default" ];
       };
       "windows-sys 0.61.2" = rec {
         crateName = "windows-sys";
@@ -35477,30 +34783,6 @@ rec {
         repository = "https://github.com/microsoft/windows-rs";
 
       };
-      "winnow 0.5.40" = rec {
-        crateName = "winnow";
-        version = "0.5.40";
-        edition = "2021";
-        sha256 = "0xk8maai7gyxda673mmw3pj1hdizy5fpi7287vaywykkk19sk4zm";
-        license = "MIT";
-        repository = "https://github.com/winnow-rs/winnow";
-        dependencies = [
-          {
-            name = "memchr";
-            packageId = "memchr";
-            optional = true;
-            usesDefaultFeatures = false;
-          }
-        ];
-        features = {
-          "debug" = [ "dep:anstream" "dep:anstyle" "dep:is-terminal" "dep:terminal_size" ];
-          "default" = [ "std" ];
-          "simd" = [ "dep:memchr" ];
-          "std" = [ "alloc" "memchr?/std" ];
-          "unstable-doc" = [ "alloc" "std" "simd" "unstable-recover" ];
-        };
-        resolvedDefaultFeatures = [ "alloc" "default" "std" ];
-      };
       "winnow 0.7.15" = rec {
         crateName = "winnow";
         version = "0.7.15";
@@ -35994,32 +35276,6 @@ rec {
         };
         resolvedDefaultFeatures = [ "default" "unsupported" ];
       };
-      "xdg-home" = rec {
-        crateName = "xdg-home";
-        version = "1.3.0";
-        edition = "2021";
-        sha256 = "1xm122zz0wjc8p8cmchij0j9nw34hwncb39jc7dc0mgvb2rdl77c";
-        libName = "xdg_home";
-        authors = [
-          "Zeeshan Ali Khan <zeeshanak@gnome.org>"
-        ];
-        license = "MIT";
-        repository = "https://github.com/zeenix/xdg-home";
-        dependencies = [
-          {
-            name = "libc";
-            packageId = "libc";
-            target = { target, features }: (target."unix" or false);
-          }
-          {
-            name = "windows-sys";
-            packageId = "windows-sys 0.59.0";
-            target = { target, features }: (target."windows" or false);
-            features = [ "Win32_Foundation" "Win32_UI_Shell" "Win32_System_Com" ];
-          }
-        ];
-
-      };
       "yaml-rust" = rec {
         crateName = "yaml-rust";
         version = "0.4.5";
@@ -36110,198 +35366,6 @@ rec {
         ];
 
       };
-      "zbus 3.15.2" = rec {
-        crateName = "zbus";
-        version = "3.15.2";
-        edition = "2018";
-        sha256 = "1ri5gklhh3kl9gywym95679xs7n3sw2j3ky80jcd8siacc5ifpb7";
-        authors = [
-          "Zeeshan Ali Khan <zeeshanak@gnome.org>"
-        ];
-        license = "MIT";
-        repository = "https://github.com/dbus2/zbus/";
-        dependencies = [
-          {
-            name = "async-broadcast";
-            packageId = "async-broadcast 0.5.1";
-          }
-          {
-            name = "async-executor";
-            packageId = "async-executor";
-            optional = true;
-          }
-          {
-            name = "async-fs";
-            packageId = "async-fs";
-            optional = true;
-          }
-          {
-            name = "async-io";
-            packageId = "async-io 1.13.0";
-            optional = true;
-          }
-          {
-            name = "async-lock";
-            packageId = "async-lock 2.8.0";
-            optional = true;
-          }
-          {
-            name = "async-process";
-            packageId = "async-process 1.8.1";
-            target = { target, features }: ("macos" == target."os" or null);
-          }
-          {
-            name = "async-recursion";
-            packageId = "async-recursion 1.1.1";
-          }
-          {
-            name = "async-task";
-            packageId = "async-task";
-            optional = true;
-          }
-          {
-            name = "async-trait";
-            packageId = "async-trait";
-          }
-          {
-            name = "blocking";
-            packageId = "blocking";
-            optional = true;
-          }
-          {
-            name = "byteorder";
-            packageId = "byteorder";
-          }
-          {
-            name = "derivative";
-            packageId = "derivative";
-          }
-          {
-            name = "enumflags2";
-            packageId = "enumflags2";
-            features = [ "serde" ];
-          }
-          {
-            name = "event-listener";
-            packageId = "event-listener 2.5.3";
-          }
-          {
-            name = "futures-core";
-            packageId = "futures-core";
-          }
-          {
-            name = "futures-sink";
-            packageId = "futures-sink";
-          }
-          {
-            name = "futures-util";
-            packageId = "futures-util";
-            usesDefaultFeatures = false;
-            features = [ "sink" "std" ];
-          }
-          {
-            name = "hex";
-            packageId = "hex";
-          }
-          {
-            name = "nix";
-            packageId = "nix 0.26.4";
-            usesDefaultFeatures = false;
-            target = { target, features }: (target."unix" or false);
-            features = [ "socket" "uio" "user" ];
-          }
-          {
-            name = "once_cell";
-            packageId = "once_cell";
-          }
-          {
-            name = "ordered-stream";
-            packageId = "ordered-stream";
-          }
-          {
-            name = "rand";
-            packageId = "rand 0.8.6";
-          }
-          {
-            name = "serde";
-            packageId = "serde";
-            features = [ "derive" ];
-          }
-          {
-            name = "serde_repr";
-            packageId = "serde_repr";
-          }
-          {
-            name = "sha1";
-            packageId = "sha1";
-            features = [ "std" ];
-          }
-          {
-            name = "static_assertions";
-            packageId = "static_assertions";
-          }
-          {
-            name = "tracing";
-            packageId = "tracing";
-          }
-          {
-            name = "uds_windows";
-            packageId = "uds_windows";
-            target = { target, features }: (target."windows" or false);
-          }
-          {
-            name = "winapi";
-            packageId = "winapi";
-            target = { target, features }: (target."windows" or false);
-            features = [ "handleapi" "iphlpapi" "memoryapi" "processthreadsapi" "sddl" "securitybaseapi" "synchapi" "tcpmib" "winbase" "winerror" "winsock2" ];
-          }
-          {
-            name = "xdg-home";
-            packageId = "xdg-home";
-          }
-          {
-            name = "zbus_macros";
-            packageId = "zbus_macros 3.15.2";
-          }
-          {
-            name = "zbus_names";
-            packageId = "zbus_names 2.6.1";
-          }
-          {
-            name = "zvariant";
-            packageId = "zvariant 3.15.2";
-            usesDefaultFeatures = false;
-            features = [ "enumflags2" ];
-          }
-        ];
-        devDependencies = [
-          {
-            name = "futures-util";
-            packageId = "futures-util";
-          }
-        ];
-        features = {
-          "async-executor" = [ "dep:async-executor" ];
-          "async-fs" = [ "dep:async-fs" ];
-          "async-io" = [ "dep:async-io" "async-executor" "async-task" "async-lock" "async-fs" "blocking" "futures-util/io" ];
-          "async-lock" = [ "dep:async-lock" ];
-          "async-task" = [ "dep:async-task" ];
-          "blocking" = [ "dep:blocking" ];
-          "chrono" = [ "zvariant/chrono" ];
-          "default" = [ "async-io" ];
-          "gvariant" = [ "zvariant/gvariant" ];
-          "quick-xml" = [ "dep:quick-xml" ];
-          "serde-xml-rs" = [ "dep:serde-xml-rs" ];
-          "time" = [ "zvariant/time" ];
-          "tokio" = [ "dep:tokio" ];
-          "tokio-vsock" = [ "dep:tokio-vsock" "tokio" ];
-          "url" = [ "zvariant/url" ];
-          "uuid" = [ "zvariant/uuid" ];
-          "vsock" = [ "dep:vsock" "dep:async-io" ];
-          "xml" = [ "serde-xml-rs" ];
-        };
-        resolvedDefaultFeatures = [ "async-executor" "async-fs" "async-io" "async-lock" "async-task" "blocking" "default" ];
-      };
       "zbus 5.18.0" = rec {
         crateName = "zbus";
         version = "5.18.0";
@@ -36315,7 +35379,7 @@ rec {
         dependencies = [
           {
             name = "async-broadcast";
-            packageId = "async-broadcast 0.7.2";
+            packageId = "async-broadcast";
           }
           {
             name = "async-executor";
@@ -36324,17 +35388,17 @@ rec {
           }
           {
             name = "async-io";
-            packageId = "async-io 2.6.0";
+            packageId = "async-io";
             optional = true;
           }
           {
             name = "async-lock";
-            packageId = "async-lock 3.4.2";
+            packageId = "async-lock";
             optional = true;
           }
           {
             name = "async-process";
-            packageId = "async-process 2.5.0";
+            packageId = "async-process";
             optional = true;
           }
           {
@@ -36368,7 +35432,7 @@ rec {
           }
           {
             name = "event-listener";
-            packageId = "event-listener 5.4.2";
+            packageId = "event-listener";
           }
           {
             name = "futures-core";
@@ -36376,7 +35440,7 @@ rec {
           }
           {
             name = "futures-lite";
-            packageId = "futures-lite 2.6.1";
+            packageId = "futures-lite";
             usesDefaultFeatures = false;
             features = [ "std" ];
           }
@@ -36440,11 +35504,11 @@ rec {
           }
           {
             name = "zbus_names";
-            packageId = "zbus_names 4.3.4";
+            packageId = "zbus_names";
           }
           {
             name = "zvariant";
-            packageId = "zvariant 5.13.1";
+            packageId = "zvariant";
             features = [ "enumflags2" ];
           }
         ];
@@ -36473,46 +35537,68 @@ rec {
         };
         resolvedDefaultFeatures = [ "async-executor" "async-fs" "async-io" "async-lock" "async-process" "async-task" "blocking" "blocking-api" "default" ];
       };
-      "zbus_macros 3.15.2" = rec {
-        crateName = "zbus_macros";
-        version = "3.15.2";
-        edition = "2018";
-        sha256 = "19g0d7d4b8l8ycw498sz8pwkplv300j31i9hnihq0zl81xxljcbi";
-        procMacro = true;
+      "zbus 6.2.1" = rec {
+        crateName = "zbus";
+        version = "6.2.1";
+        edition = "2024";
+        sha256 = "1fbfi2cbvmgxryl34najy74yvif47cfdwk6i9brgjzjqv5hjknqd";
         authors = [
-          "Marc-André Lureau <marcandre.lureau@redhat.com>"
           "Zeeshan Ali Khan <zeeshanak@gnome.org>"
         ];
         license = "MIT";
-        repository = "https://github.com/dbus2/zbus/";
+        repository = "https://github.com/z-galaxy/zbus/";
         dependencies = [
           {
-            name = "proc-macro-crate";
-            packageId = "proc-macro-crate 1.3.1";
+            name = "endi";
+            packageId = "endi";
           }
           {
-            name = "proc-macro2";
-            packageId = "proc-macro2";
+            name = "serde";
+            packageId = "serde";
+            features = [ "derive" ];
           }
           {
-            name = "quote";
-            packageId = "quote";
+            name = "winnow";
+            packageId = "winnow 1.0.2";
           }
           {
-            name = "regex";
-            packageId = "regex";
+            name = "zbus_macros";
+            packageId = "zbus_macros 6.2.1";
+            usesDefaultFeatures = false;
           }
           {
-            name = "syn";
-            packageId = "syn 1.0.109";
-            features = [ "extra-traits" "fold" "full" ];
+            name = "zbus_utils";
+            packageId = "zbus_utils";
           }
           {
-            name = "zvariant_utils";
-            packageId = "zvariant_utils 1.0.1";
+            name = "zcheapstr";
+            packageId = "zcheapstr";
+            features = [ "serde" ];
           }
         ];
-
+        features = {
+          "arrayvec" = [ "dep:arrayvec" ];
+          "bus-impl" = [ "p2p" ];
+          "camino" = [ "dep:camino" ];
+          "chrono" = [ "dep:chrono" ];
+          "comms" = [ "dep:bitflags" "zbus_macros/comms" "dep:serde_repr" "dep:futures-core" "dep:hex" "dep:ordered-stream" "dep:zruntime" "zruntime/broadcast" "zruntime/lock" "zruntime/unblock" "dep:async-trait" "dep:rustix" "dep:libc" "dep:windows-sys" "dep:uds_windows" "dep:socket2" "dep:uuid" ];
+          "default" = [ "default-rt" "proxy" "service" "object-manager" "tracing" ];
+          "default-rt" = [ "comms" "zruntime/runtime" "zruntime/helper" "zruntime/tcp" "zruntime/unix" "zruntime/process" ];
+          "heapless" = [ "dep:heapless" ];
+          "ibus" = [ "comms" "tokio?/process" ];
+          "object-manager" = [ "service" ];
+          "p2p" = [ "comms" "uuid?/v4" ];
+          "proxy" = [ "comms" "zbus_macros/proxy" ];
+          "serde_bytes" = [ "dep:serde_bytes" ];
+          "service" = [ "comms" "zbus_macros/service" ];
+          "time" = [ "dep:time" ];
+          "tokio" = [ "comms" "dep:tokio" ];
+          "tokio-multithread" = [ "tokio" "tokio/rt-multi-thread" ];
+          "tracing" = [ "dep:tracing" "tokio?/tracing" "zruntime?/tracing" ];
+          "unixexec" = [ "comms" "tokio?/process" ];
+          "url" = [ "dep:url" ];
+          "uuid" = [ "dep:uuid" ];
+        };
       };
       "zbus_macros 5.18.0" = rec {
         crateName = "zbus_macros";
@@ -36529,7 +35615,7 @@ rec {
         dependencies = [
           {
             name = "proc-macro-crate";
-            packageId = "proc-macro-crate 3.5.0";
+            packageId = "proc-macro-crate";
           }
           {
             name = "proc-macro2";
@@ -36546,15 +35632,15 @@ rec {
           }
           {
             name = "zbus_names";
-            packageId = "zbus_names 4.3.4";
+            packageId = "zbus_names";
           }
           {
             name = "zvariant";
-            packageId = "zvariant 5.13.1";
+            packageId = "zvariant";
           }
           {
             name = "zvariant_utils";
-            packageId = "zvariant_utils 3.5.0";
+            packageId = "zvariant_utils";
           }
         ];
         features = {
@@ -36562,36 +35648,45 @@ rec {
         };
         resolvedDefaultFeatures = [ "blocking-api" "default" ];
       };
-      "zbus_names 2.6.1" = rec {
-        crateName = "zbus_names";
-        version = "2.6.1";
-        edition = "2018";
-        sha256 = "13achs6jbrp4l0jy5m6nn7v89clfgb63qhldkg5ddgjh6y6p6za3";
+      "zbus_macros 6.2.1" = rec {
+        crateName = "zbus_macros";
+        version = "6.2.1";
+        edition = "2024";
+        sha256 = "0m1wl23nbv45kw4j2w2gb35kmhnrn57i4q655v0hyd3wsjnkhfq8";
+        procMacro = true;
         authors = [
+          "Marc-André Lureau <marcandre.lureau@redhat.com>"
           "Zeeshan Ali Khan <zeeshanak@gnome.org>"
         ];
         license = "MIT";
-        repository = "https://github.com/dbus2/zbus/";
+        repository = "https://github.com/z-galaxy/zbus/";
         dependencies = [
           {
-            name = "serde";
-            packageId = "serde";
-            features = [ "derive" ];
+            name = "proc-macro2";
+            packageId = "proc-macro2";
           }
           {
-            name = "static_assertions";
-            packageId = "static_assertions";
+            name = "quote";
+            packageId = "quote";
           }
           {
-            name = "zvariant";
-            packageId = "zvariant 3.15.2";
-            usesDefaultFeatures = false;
-            features = [ "enumflags2" ];
+            name = "syn";
+            packageId = "syn 3.0.10";
+            features = [ "extra-traits" "full" "extra-traits" "full" ];
+          }
+          {
+            name = "zbus_utils";
+            packageId = "zbus_utils";
           }
         ];
-
+        features = {
+          "comms" = [ "syn/fold" ];
+          "default" = [ "comms" "proxy" "service" ];
+          "proxy" = [ "comms" ];
+          "service" = [ "comms" ];
+        };
       };
-      "zbus_names 4.3.4" = rec {
+      "zbus_names" = rec {
         crateName = "zbus_names";
         version = "4.3.4";
         edition = "2024";
@@ -36613,11 +35708,74 @@ rec {
           }
           {
             name = "zvariant";
-            packageId = "zvariant 5.13.1";
+            packageId = "zvariant";
             features = [ "enumflags2" ];
           }
         ];
 
+      };
+      "zbus_utils" = rec {
+        crateName = "zbus_utils";
+        version = "6.1.0";
+        edition = "2024";
+        sha256 = "1ivfwwc94f6ff00kc814gbljh3h23wiaxg25ihv1nccml8nyamdg";
+        authors = [
+          "Zeeshan Ali Khan <zeeshanak@gnome.org>"
+          "turbocooler <turbocooler@cocaine.ninja>"
+        ];
+        license = "MIT";
+        repository = "https://github.com/z-galaxy/zbus/";
+        dependencies = [
+          {
+            name = "proc-macro2";
+            packageId = "proc-macro2";
+          }
+          {
+            name = "quote";
+            packageId = "quote";
+          }
+          {
+            name = "serde";
+            packageId = "serde";
+            features = [ "derive" ];
+          }
+          {
+            name = "syn";
+            packageId = "syn 3.0.10";
+            features = [ "extra-traits" "full" ];
+          }
+          {
+            name = "winnow";
+            packageId = "winnow 1.0.2";
+          }
+        ];
+        features = {
+        };
+        resolvedDefaultFeatures = [ "default" ];
+      };
+      "zcheapstr" = rec {
+        crateName = "zcheapstr";
+        version = "1.2.0";
+        edition = "2024";
+        sha256 = "084rpjymhbqcb96rbp1a2lhvr2sng1pnvjx52m1h9gnfkrnii7wk";
+        authors = [
+          "Zeeshan Ali Khan <zeeshanak@gnome.org>"
+        ];
+        license = "MIT";
+        repository = "https://github.com/z-galaxy/zcheapstr/";
+        dependencies = [
+          {
+            name = "serde";
+            packageId = "serde";
+            optional = true;
+            usesDefaultFeatures = false;
+            features = [ "derive" ];
+          }
+        ];
+        features = {
+          "serde" = [ "dep:serde" ];
+        };
+        resolvedDefaultFeatures = [ "default" "serde" ];
       };
       "zerocopy 0.7.35" = rec {
         crateName = "zerocopy";
@@ -37010,20 +36168,20 @@ rec {
         };
         resolvedDefaultFeatures = [ "arrays" "default" "legacy" "zdict_builder" ];
       };
-      "zstd 0.13.3" = rec {
+      "zstd 0.13.4" = rec {
         crateName = "zstd";
-        version = "0.13.3";
+        version = "0.13.4";
         edition = "2018";
-        sha256 = "12n0h4w9l526li7jl972rxpyf012jw3nwmji2qbjghv9ll8y67p9";
+        sha256 = "0myijz21sbh8vxgg2g96rh4fvim6glx93z790qbanlfj68qjrc6d";
         authors = [
           "Alexandre Bury <alexandre.bury@gmail.com>"
         ];
-        license = "MIT";
+        license = "BSD-3-Clause";
         repository = "https://github.com/gyscos/zstd-rs";
         dependencies = [
           {
             name = "zstd-safe";
-            packageId = "zstd-safe 7.2.4";
+            packageId = "zstd-safe 7.4.0";
             usesDefaultFeatures = false;
             features = [ "std" ];
           }
@@ -37082,16 +36240,16 @@ rec {
         };
         resolvedDefaultFeatures = [ "arrays" "legacy" "std" "zdict_builder" ];
       };
-      "zstd-safe 7.2.4" = rec {
+      "zstd-safe 7.4.0" = rec {
         crateName = "zstd-safe";
-        version = "7.2.4";
+        version = "7.4.0";
         edition = "2018";
-        sha256 = "179vxmkzhpz6cq6mfzvgwc99bpgllkr6lwxq7ylh5dmby3aw8jcg";
+        sha256 = "00wv2nny4kxskf1bikddki8kd58casx185q5a66qvppmd13a13hw";
         libName = "zstd_safe";
         authors = [
           "Alexandre Bury <alexandre.bury@gmail.com>"
         ];
-        license = "MIT OR Apache-2.0";
+        license = "BSD-3-Clause";
         repository = "https://github.com/gyscos/zstd-rs";
         dependencies = [
           {
@@ -37120,15 +36278,15 @@ rec {
       };
       "zstd-sys" = rec {
         crateName = "zstd-sys";
-        version = "2.0.16+zstd.1.5.7";
+        version = "2.1.2+zstd.1.5.7";
         edition = "2018";
         links = "zstd";
-        sha256 = "0j1pd2iaqpvaxlgqmmijj68wma7xwdv9grrr63j873yw5ay9xqci";
+        sha256 = "1lsfr0hj9cp42lnfsnfriqcg1yvpj4jbbnxvnz5j68rvajfdl6j8";
         libName = "zstd_sys";
         authors = [
           "Alexandre Bury <alexandre.bury@gmail.com>"
         ];
-        license = "MIT/Apache-2.0";
+        license = "BSD-3-Clause";
         repository = "https://github.com/gyscos/zstd-rs";
         buildDependencies = [
           {
@@ -37143,63 +36301,12 @@ rec {
         ];
         features = {
           "bindgen" = [ "dep:bindgen" ];
-          "default" = [ "legacy" "zdict_builder" "bindgen" ];
+          "cmake" = [ "dep:cmake" ];
+          "default" = [ "legacy" "zdict_builder" ];
         };
         resolvedDefaultFeatures = [ "legacy" "std" "zdict_builder" ];
       };
-      "zvariant 3.15.2" = rec {
-        crateName = "zvariant";
-        version = "3.15.2";
-        edition = "2018";
-        sha256 = "1nxj9x187jl32fd32zvq8hfn6lyq3kjadb2q7f6kb6x0igl2pvsf";
-        authors = [
-          "Zeeshan Ali Khan <zeeshanak@gnome.org>"
-        ];
-        license = "MIT";
-        repository = "https://github.com/dbus2/zbus/";
-        dependencies = [
-          {
-            name = "byteorder";
-            packageId = "byteorder";
-          }
-          {
-            name = "enumflags2";
-            packageId = "enumflags2";
-            optional = true;
-            features = [ "serde" ];
-          }
-          {
-            name = "libc";
-            packageId = "libc";
-          }
-          {
-            name = "serde";
-            packageId = "serde";
-            features = [ "derive" ];
-          }
-          {
-            name = "static_assertions";
-            packageId = "static_assertions";
-          }
-          {
-            name = "zvariant_derive";
-            packageId = "zvariant_derive 3.15.2";
-          }
-        ];
-        features = {
-          "arrayvec" = [ "dep:arrayvec" ];
-          "chrono" = [ "dep:chrono" ];
-          "default" = [ "gvariant" ];
-          "enumflags2" = [ "dep:enumflags2" ];
-          "ostree-tests" = [ "gvariant" ];
-          "serde_bytes" = [ "dep:serde_bytes" ];
-          "time" = [ "dep:time" ];
-          "url" = [ "dep:url" ];
-          "uuid" = [ "dep:uuid" ];
-        };
-        resolvedDefaultFeatures = [ "enumflags2" ];
-      };
-      "zvariant 5.13.1" = rec {
+      "zvariant" = rec {
         crateName = "zvariant";
         version = "5.13.1";
         edition = "2024";
@@ -37231,11 +36338,11 @@ rec {
           }
           {
             name = "zvariant_derive";
-            packageId = "zvariant_derive 5.13.1";
+            packageId = "zvariant_derive";
           }
           {
             name = "zvariant_utils";
-            packageId = "zvariant_utils 3.5.0";
+            packageId = "zvariant_utils";
           }
         ];
         features = {
@@ -37253,43 +36360,7 @@ rec {
         };
         resolvedDefaultFeatures = [ "default" "enumflags2" ];
       };
-      "zvariant_derive 3.15.2" = rec {
-        crateName = "zvariant_derive";
-        version = "3.15.2";
-        edition = "2018";
-        sha256 = "1nbydrkawjwxan12vy79qsrn7gwc483mpfzqs685ybyppv04vhip";
-        procMacro = true;
-        authors = [
-          "Zeeshan Ali Khan <zeeshanak@gnome.org>"
-        ];
-        license = "MIT";
-        repository = "https://github.com/dbus2/zbus/";
-        dependencies = [
-          {
-            name = "proc-macro-crate";
-            packageId = "proc-macro-crate 1.3.1";
-          }
-          {
-            name = "proc-macro2";
-            packageId = "proc-macro2";
-          }
-          {
-            name = "quote";
-            packageId = "quote";
-          }
-          {
-            name = "syn";
-            packageId = "syn 1.0.109";
-            features = [ "extra-traits" "full" ];
-          }
-          {
-            name = "zvariant_utils";
-            packageId = "zvariant_utils 1.0.1";
-          }
-        ];
-
-      };
-      "zvariant_derive 5.13.1" = rec {
+      "zvariant_derive" = rec {
         crateName = "zvariant_derive";
         version = "5.13.1";
         edition = "2024";
@@ -37303,7 +36374,7 @@ rec {
         dependencies = [
           {
             name = "proc-macro-crate";
-            packageId = "proc-macro-crate 3.5.0";
+            packageId = "proc-macro-crate";
           }
           {
             name = "proc-macro2";
@@ -37320,7 +36391,7 @@ rec {
           }
           {
             name = "zvariant_utils";
-            packageId = "zvariant_utils 3.5.0";
+            packageId = "zvariant_utils";
           }
         ];
         features = {
@@ -37328,35 +36399,7 @@ rec {
         };
         resolvedDefaultFeatures = [ "default" ];
       };
-      "zvariant_utils 1.0.1" = rec {
-        crateName = "zvariant_utils";
-        version = "1.0.1";
-        edition = "2018";
-        sha256 = "00625h3240rixvfhq6yhws1d4bwf3vrf74v8s69b97aq27cg0d3j";
-        authors = [
-          "Zeeshan Ali Khan <zeeshanak@gnome.org>"
-          "turbocooler <turbocooler@cocaine.ninja>"
-        ];
-        license = "MIT";
-        repository = "https://github.com/dbus2/zbus/";
-        dependencies = [
-          {
-            name = "proc-macro2";
-            packageId = "proc-macro2";
-          }
-          {
-            name = "quote";
-            packageId = "quote";
-          }
-          {
-            name = "syn";
-            packageId = "syn 1.0.109";
-            features = [ "extra-traits" "full" ];
-          }
-        ];
-
-      };
-      "zvariant_utils 3.5.0" = rec {
+      "zvariant_utils" = rec {
         crateName = "zvariant_utils";
         version = "3.5.0";
         edition = "2024";

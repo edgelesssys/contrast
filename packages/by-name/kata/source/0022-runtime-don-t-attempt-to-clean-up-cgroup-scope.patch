@@ -70,10 +70,10 @@ index d5a17306282c7375103e030ab23e2869db37698a..d4510a66cbe79ba6558a794d5c74d967
  		cgroup = cg
  	} else {
 diff --git a/src/runtime/virtcontainers/sandbox.go b/src/runtime/virtcontainers/sandbox.go
-index c96885dadc7d0d8c3555db0ab0d24ecbb35eba4a..111c3da3de280c421349a6444352e5eb32174775 100644
+index 0aaa855c4dd4d23b1b0eef8d86317490ba61d79b..822b3abc415d815aeb45298685161268cb696ba5 100644
 --- a/src/runtime/virtcontainers/sandbox.go
 +++ b/src/runtime/virtcontainers/sandbox.go
-@@ -2874,6 +2874,10 @@ func (s *Sandbox) resourceControllerUpdate(ctx context.Context) error {
+@@ -2886,6 +2886,10 @@ func (s *Sandbox) resourceControllerUpdate(ctx context.Context) error {
  // resourceControllerDelete will move the running processes in the sandbox resource
  // cvontroller to the parent and then delete the sandbox controller.
  func (s *Sandbox) resourceControllerDelete() error {

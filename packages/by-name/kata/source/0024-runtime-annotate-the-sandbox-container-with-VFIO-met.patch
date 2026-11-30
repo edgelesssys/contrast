@@ -25,10 +25,10 @@ index cb6213400165a0aa0d96d1d43de2d28d04349e65..0643d975f8d771bcaccc589a95a7d205
  
  	if modeIsGK {
 diff --git a/src/tools/genpolicy/src/policy.rs b/src/tools/genpolicy/src/policy.rs
-index 2139cef3c7eaaade79afbf366633b1903b62b712..8fa00785cb71c4fb38818133d9d2e3b2f170dcd2 100644
+index 864275cd9ec12ebf2bfcd75cd27dd842c65d3349..98d9983ab8dbe0217cfadf98dbd2cf95d84c3e7b 100644
 --- a/src/tools/genpolicy/src/policy.rs
 +++ b/src/tools/genpolicy/src/policy.rs
-@@ -765,9 +765,19 @@ impl AgentPolicy {
+@@ -778,9 +778,19 @@ impl AgentPolicy {
  
          // Generate expected device entries and annotation key-value pairs for VFIO devices
          let mut runtime_anno_patterns = BTreeMap::new();
