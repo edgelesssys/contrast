@@ -111,13 +111,20 @@ writeShellApplication {
       exit 1
     fi
 
+    family=$(cat /proc/cpuinfo | grep "family" | cut -d: -f2 | grep -oE "[0-9]+" | head -n1)
+    case "$family" in
+      25) cpu=host ;;
+      26) cpu=EPYC-Turin ;;
+      *)  printf "Unsupported family %02xh\n" "$family" >&2; exit 1 ;;
+    esac
+
     # The guest signals success via isa-debug-exit, which makes QEMU exit with 33. Every other
     # exit code, including 0 from a plain poweroff, means the report was not generated.
     code=0
     timeout 180 qemu-system-x86_64 \
       -machine q35,accel=kvm,confidential-guest-support=snp \
       -object "sev-snp-guest,id=snp,cbitpos=$cbitpos,reduced-phys-bits=1,kernel-hashes=on" \
-      -cpu host \
+      -cpu "$cpu" \
       -m 1024M \
       -serial stdio \
       -display none \
