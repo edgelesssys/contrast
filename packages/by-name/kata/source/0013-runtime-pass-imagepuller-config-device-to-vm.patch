@@ -13,7 +13,7 @@ Signed-off-by: Charlotte Hartmann Paludo <git@charlotteharludo.com>
  5 files changed, 69 insertions(+), 10 deletions(-)
 
 diff --git a/src/runtime/pkg/katautils/config.go b/src/runtime/pkg/katautils/config.go
-index e3175ea3539db53d8e543ff0f8fac1ffc8bdd124..a439da78dbfcf28219d8b72597d012d30543eedc 100644
+index b2d9cc7843f5407528bf1a5e539daf06cd948d7d..762fad5bc9f4db29d93ab7fe8869b23899721976 100644
 --- a/src/runtime/pkg/katautils/config.go
 +++ b/src/runtime/pkg/katautils/config.go
 @@ -179,6 +179,7 @@ type hypervisor struct {
@@ -24,7 +24,7 @@ index e3175ea3539db53d8e543ff0f8fac1ffc8bdd124..a439da78dbfcf28219d8b72597d012d3
  }
  
  type guestExtensionImage struct {
-@@ -1133,6 +1134,7 @@ func newQemuHypervisorConfig(h hypervisor) (vc.HypervisorConfig, error) {
+@@ -1141,6 +1142,7 @@ func newQemuHypervisorConfig(h hypervisor) (vc.HypervisorConfig, error) {
  		SnpGuestPolicy:                h.SnpGuestPolicy,
  		MeasurementAlgo:               h.GetMeasurementAlgo(),
  		GuestExtensionImages:          guestExtensionImages,
@@ -33,10 +33,10 @@ index e3175ea3539db53d8e543ff0f8fac1ffc8bdd124..a439da78dbfcf28219d8b72597d012d3
  }
  
 diff --git a/src/runtime/virtcontainers/hypervisor.go b/src/runtime/virtcontainers/hypervisor.go
-index 55c4176f443dbf87040a59e2e0aadbe471fe4bbf..a1a964910ee5edb0c0042567601b47f589619ffb 100644
+index 7148537961bc8d77a107040eb112a6df46771f2f..4e3f02676446d2cb94fe192668e829e197db5e3d 100644
 --- a/src/runtime/virtcontainers/hypervisor.go
 +++ b/src/runtime/virtcontainers/hypervisor.go
-@@ -895,6 +895,13 @@ type HypervisorConfig struct {
+@@ -911,6 +911,13 @@ type HypervisorConfig struct {
  	// as a raw block device to guest
  	InitdataImage string
  
@@ -50,7 +50,7 @@ index 55c4176f443dbf87040a59e2e0aadbe471fe4bbf..a1a964910ee5edb0c0042567601b47f5
  	// GPU specific annotations (currently only applicable for Remote Hypervisor)
  	//DefaultGPUs specifies the number of GPUs required for the Kata VM
  	DefaultGPUs uint32
-@@ -1433,7 +1440,7 @@ func prepareInitdataMount(logger *logrus.Entry, id string, config *HypervisorCon
+@@ -1449,7 +1456,7 @@ func prepareInitdataMount(logger *logrus.Entry, id string, config *HypervisorCon
  		return err
  	}
  
@@ -59,7 +59,7 @@ index 55c4176f443dbf87040a59e2e0aadbe471fe4bbf..a1a964910ee5edb0c0042567601b47f5
  		logger.WithField("initdata", "prepare initdata image").WithError(err).Error("prepare failed")
  		return err
  	}
-@@ -1442,9 +1449,47 @@ func prepareInitdataMount(logger *logrus.Entry, id string, config *HypervisorCon
+@@ -1458,9 +1465,47 @@ func prepareInitdataMount(logger *logrus.Entry, id string, config *HypervisorCon
  	return nil
  }
  
@@ -108,7 +108,7 @@ index 55c4176f443dbf87040a59e2e0aadbe471fe4bbf..a1a964910ee5edb0c0042567601b47f5
  // Then a "length" field of 8 bytes follows (unsigned int64).
  // Finally the gzipped initdata toml. The image will be padded to an
  // integer multiple of the sector size for alignment.
-@@ -1453,13 +1498,17 @@ func prepareInitdataMount(logger *logrus.Entry, id string, config *HypervisorCon
+@@ -1469,13 +1514,17 @@ func prepareInitdataMount(logger *logrus.Entry, id string, config *HypervisorCon
  // 0	  'i' 'n' 'i' 't' 'd' 'a' 't' 'a'  | gzip length in le  |
  // 16	  gzip(initdata toml) ...
  // (end of the last sector)  '\0' paddings
@@ -128,7 +128,7 @@ index 55c4176f443dbf87040a59e2e0aadbe471fe4bbf..a1a964910ee5edb0c0042567601b47f5
  	err := gzipper.Close()
  	if err != nil {
  		return fmt.Errorf("failed to compress initdata: %v", err)
-@@ -1480,7 +1529,7 @@ func prepareInitdataImage(initdata string, imagePath string) error {
+@@ -1496,7 +1545,7 @@ func prepareInitdataImage(initdata string, imagePath string) error {
  	}
  	defer file.Close()
  

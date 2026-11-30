@@ -16,7 +16,7 @@ buildGoModule (finalAttrs: {
 
   sourceRoot = "${finalAttrs.src.name}/src/runtime";
 
-  vendorHash = "sha256-Pg4JZTWhfJUOszb/YnTYRnPVN0YXyO5mf4NqwAMA+i4=";
+  vendorHash = "sha256-y9PD7GOGg1vv4JNcGots+y6zNonyyHMJ+bK7WNFrUXA=";
 
   subPackages = [
     "cmd/containerd-shim-kata-v2"

@@ -9,7 +9,7 @@ Signed-off-by: Charlotte Hartmann Paludo <git@charlotteharludo.com>
  1 file changed, 2 insertions(+), 1 deletion(-)
 
 diff --git a/src/agent/src/confidential_data_hub/mod.rs b/src/agent/src/confidential_data_hub/mod.rs
-index 2c350c0d29860b118fdb8ec451b2a8ca4386253c..7091ba480fcc9c033d78b33811b07089162b12e5 100644
+index 777de9b7bad823777834d5c431c4bfeb50a59789..074bd428c2310dc4d65cd98e7f4b1d1ef163632c 100644
 --- a/src/agent/src/confidential_data_hub/mod.rs
 +++ b/src/agent/src/confidential_data_hub/mod.rs
 @@ -193,7 +193,8 @@ pub async fn pull_image(image: &str, bundle_path: PathBuf) -> Result<String> {

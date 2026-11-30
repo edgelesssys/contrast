@@ -107,7 +107,7 @@ index 42d6355b28d799fd354b5c8d26a2981709c9ab5e..7463cc5e5f3216ad7baada378992a862
      pub mount_source: String,
      pub driver: String,
 diff --git a/src/tools/genpolicy/src/yaml.rs b/src/tools/genpolicy/src/yaml.rs
-index cddd7a5f5f3c2b9675dc9a0e00d093631189f663..d1b0f7ad2231a68a93c4957e16e274c6c5a71a38 100644
+index 6ab81e727510a2265150eddd55db02c749b2941f..cad84a86015f2e9caba6f5c208ee0b30e36b88df 100644
 --- a/src/tools/genpolicy/src/yaml.rs
 +++ b/src/tools/genpolicy/src/yaml.rs
 @@ -27,6 +27,7 @@ use crate::utils::Config;

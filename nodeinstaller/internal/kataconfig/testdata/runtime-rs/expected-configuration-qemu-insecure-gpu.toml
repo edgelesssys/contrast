@@ -71,7 +71,7 @@ vhost_user_store_path = '/var/run/kata-containers/vhost-user'
 virtio_fs_cache = 'auto'
 virtio_fs_cache_size = 0
 virtio_fs_daemon = '/opt/kata/libexec/virtiofsd'
-virtio_fs_extra_args = ['--thread-pool-size=1', '-o', 'announce_submounts']
+virtio_fs_extra_args = ['-o', 'announce_submounts']
 virtio_fs_queue_size = 1024
 vm_rootfs_driver = 'virtio-blk-pci'
 

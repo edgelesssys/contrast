@@ -9,10 +9,10 @@ Subject: [PATCH] genpolicy: unconditionally skip guest pull security context
  1 file changed, 1 insertion(+), 1 deletion(-)
 
 diff --git a/src/tools/genpolicy/src/policy.rs b/src/tools/genpolicy/src/policy.rs
-index 8fa00785cb71c4fb38818133d9d2e3b2f170dcd2..705e2bcd037dd30f6dbe4127c62a29d1c4c77176 100644
+index 98d9983ab8dbe0217cfadf98dbd2cf95d84c3e7b..6d48d4b4f4943657e067eb4d7f8505d0fe67fd0d 100644
 --- a/src/tools/genpolicy/src/policy.rs
 +++ b/src/tools/genpolicy/src/policy.rs
-@@ -879,7 +879,7 @@ impl AgentPolicy {
+@@ -892,7 +892,7 @@ impl AgentPolicy {
          is_pause_container: bool,
          process: &KataProcess,
      ) {

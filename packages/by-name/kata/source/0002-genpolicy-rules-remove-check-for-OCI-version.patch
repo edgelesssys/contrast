@@ -9,7 +9,7 @@ Signed-off-by: Paul Meyer <49727155+katexochen@users.noreply.github.com>
  1 file changed, 3 deletions(-)
 
 diff --git a/src/tools/genpolicy/rules.rego b/src/tools/genpolicy/rules.rego
-index fab59c0cceb1fed39a2dc688a370cbef7effe17d..135789497bc8645699668a1f47a30f22327f6247 100644
+index fc99ed0956cb109aad334e4881f2ba775f8dd1a8..08d8269e2dbe8d749d640c02e1f4f1ff00801a4f 100644
 --- a/src/tools/genpolicy/rules.rego
 +++ b/src/tools/genpolicy/rules.rego
 @@ -105,9 +105,6 @@ CreateContainerRequest := {"ops": ops, "allowed": true} if {
