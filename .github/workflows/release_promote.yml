@@ -418,7 +418,18 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           VERSION: ${{ needs.prepare.outputs.EFFECTIVE_VERSION }}
-        run: gh release verify "${VERSION}" --repo "${{ github.repository }}"
+        run: |
+          # The attestation is not available immediately, so keep trying for some time.
+          deadline=$((SECONDS + 300))
+          delay=30
+          until gh release verify "${VERSION}" --repo "${{ github.repository }}"; do
+            if (( SECONDS >= deadline )); then
+              echo "::error::timed out waiting for release attestation to be verifiable"
+              exit 1
+            fi
+            echo "Attestation not available yet, retrying in ${delay}s..."
+            sleep "${delay}"
+          done
 
   prepare-release-branch-pr:
     name: Prepare post-release PR to release branch
