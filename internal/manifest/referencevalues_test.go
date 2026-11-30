@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/edgelesssys/contrast/internal/platforms"
+	"github.com/edgelesssys/go-sev-guest/kds"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -34,6 +35,32 @@ func TestTrustedRoots(t *testing.T) {
 	assert.NoError(t, err)
 	assert.NotContains(t, roots, "Milan")
 	assert.Contains(t, roots, "Genoa")
+
+	roots, err = amdTrustedRootCerts(Turin)
+	assert.NoError(t, err)
+	assert.Contains(t, roots, "Turin")
+	assert.Len(t, roots, 1)
+}
+
+func TestSNPTCBKDSTCB(t *testing.T) {
+	tcb := SNPTCB{
+		BootloaderVersion: new(SVN(1)),
+		TEEVersion:        new(SVN(2)),
+		SNPVersion:        new(SVN(3)),
+		MicrocodeVersion:  new(SVN(4)),
+		FMCVersion:        new(SVN(5)),
+	}
+
+	assert.Equal(t, kds.TCBVersionV0{BlSpl: 1, TeeSpl: 2, SnpSpl: 3, UcodeSpl: 4}, tcb.KDSTCB(Milan))
+	assert.Equal(t, kds.TCBVersionV0{BlSpl: 1, TeeSpl: 2, SnpSpl: 3, UcodeSpl: 4}, tcb.KDSTCB(Genoa))
+	assert.Equal(t, kds.TCBVersionV1{FmcSpl: 5, BlSpl: 1, TeeSpl: 2, SnpSpl: 3, UcodeSpl: 4}, tcb.KDSTCB(Turin))
+}
+
+func TestSNPTCBJSONOmitsFMC(t *testing.T) {
+	// Manifests without FMC must serialize as before, so that their hashes do not change.
+	encoded, err := json.Marshal(SNPTCB{BootloaderVersion: new(SVN(1))})
+	require.NoError(t, err)
+	assert.NotContains(t, string(encoded), "FMCVersion")
 }
 
 func TestSVN(t *testing.T) {

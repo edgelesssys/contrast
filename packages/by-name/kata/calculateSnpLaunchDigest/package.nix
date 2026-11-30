@@ -51,6 +51,15 @@ stdenvNoCC.mkDerivation {
       --initrd ${initrd} \
       --append "$cmdline" \
       --output-format hex > $out/genoa.hex
+    ${lib.getExe sev-snp-measure} \
+      --mode snp \
+      --ovmf ${ovmf-snp} \
+      --vcpus ${toString vcpus} \
+      --vcpu-type EPYC-Turin \
+      --kernel ${kernel} \
+      --initrd ${initrd} \
+      --append "$cmdline" \
+      --output-format hex > $out/turin.hex
 
     # cut newlines
     for file in $out/*.hex; do

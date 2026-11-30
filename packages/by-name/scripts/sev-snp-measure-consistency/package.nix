@@ -53,6 +53,9 @@ let
     if ! diff -q "${c.python}/genoa.hex" "${c.go}/genoa.hex" > /dev/null; then
       failed_local=1
     fi
+    if ! diff -q "${c.python}/turin.hex" "${c.go}/turin.hex" > /dev/null; then
+      failed_local=1
+    fi
 
     if [ $failed_local -eq 0 ]; then
       echo "OK"
@@ -62,6 +65,8 @@ let
       diff  -d "${c.python}/milan.hex" "${c.go}/milan.hex" || true
       echo "Genoa diff:"
       diff -d "${c.python}/genoa.hex" "${c.go}/genoa.hex" || true
+      echo "Turin diff:"
+      diff -d "${c.python}/turin.hex" "${c.go}/turin.hex" || true
       exit_code=1
     fi
   '') combinations;
