@@ -13,9 +13,9 @@
 (
   (nvidiaPackages.mkDriver rec {
     url = "https://us.download.nvidia.com/tesla/${version}/NVIDIA-Linux-x86_64-${version}.run";
-    version = "620.70.06";
-    sha256_64bit = "sha256-KRGOOr0IwHVZvMo9nHYjjQOUkK8DYqLlvPy+cgSv1LE=";
-    openSha256 = "sha256-dV8vzniUl3UJoG2Q3KdoUJigLRuQeTniUfB670gb1Mw=";
+    version = "620.70.10";
+    sha256_64bit = "sha256-u7d2/QQMklBK+d/ShvH3xNylB0DOG2AEKYW3JRoJkVQ=";
+    openSha256 = "sha256-OTmMlixB/n+aLMzaGZqXXRx7dxERkYeD9gl7mit/3vs=";
     # Persistenced release isn't guaranteed to exist for the driver versions we are using, so follow production.
     persistencedVersion = nvidiaPackages.production.persistenced.version;
     persistencedSha256 = nvidiaPackages.production.persistenced.src.outputHash;
