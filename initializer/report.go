@@ -4,10 +4,11 @@
 package main
 
 import (
-	"encoding/base64"
+	"encoding/pem"
 	"errors"
 	"fmt"
 	"log/slog"
+	"os"
 	"os/signal"
 	"strings"
 	"syscall"
@@ -61,7 +62,7 @@ func runReport(cmd *cobra.Command, _ []string) (retErr error) {
 		return fmt.Errorf("creating report: %w", err)
 	}
 
-	if _, err := fmt.Println(base64.StdEncoding.EncodeToString(quote)); err != nil {
+	if err := pem.Encode(os.Stdout, &pem.Block{Type: "ATTESTATION REPORT", Bytes: quote}); err != nil {
 		return fmt.Errorf("writing report to stdout: %w", err)
 	}
 	return nil
