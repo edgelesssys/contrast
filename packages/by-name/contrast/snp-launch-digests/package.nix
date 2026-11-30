@@ -28,6 +28,9 @@ let
           Genoa = {
             launchDigest = lib.strings.trim (builtins.readFile "${launch-digest}/genoa.hex");
           };
+          Turin = {
+            launchDigest = lib.strings.trim (builtins.readFile "${launch-digest}/turin.hex");
+          };
         };
 
       vcpuCounts = lib.range 1 8;

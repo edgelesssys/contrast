@@ -5,6 +5,7 @@ package snp
 
 import (
 	"crypto/x509/pkix"
+	"encoding/asn1"
 	"fmt"
 
 	"github.com/edgelesssys/contrast/internal/attestation/extension"
@@ -76,6 +77,12 @@ var (
 	launchTCBPartsSnpSplOID   = append(rootOID, 44)
 	launchTCBPartsTeeSplOID   = append(rootOID, 45)
 	launchTCBPartsUcodeSplOID = append(rootOID, 46)
+
+	// The FMC SPL only exists in the TCB layout of Turin and later, so these are only set for such reports.
+	currentTCBPartsFmcSplOID   = append(rootOID, 47)
+	reportedTCBPartsFmcSplOID  = append(rootOID, 48)
+	committedTCBPartsFmcSplOID = append(rootOID, 49)
+	launchTCBPartsFmcSplOID    = append(rootOID, 50)
 )
 
 // claimsToCertExtension constructs certificate extensions from a SNP report.
@@ -101,11 +108,12 @@ func claimsToCertExtension(report *sevsnp.Report) ([]pkix.Extension, error) {
 	extensions = append(extensions, extension.NewBytesExtension(imageIDOID, report.ImageId))
 	extensions = append(extensions, extension.NewBigIntExtension(vmplOID, report.Vmpl))
 
-	tcbParts := kds.DecomposeTCBVersionV0(report.CurrentTcb)
+	tcbParts := decomposeReportTCB(report, report.CurrentTcb)
 	extensions = append(extensions, extension.NewBigIntExtension(currentTCBPartsBlSplOID, tcbParts.BlSpl))
 	extensions = append(extensions, extension.NewBigIntExtension(currentTCBPartsTeeSplOID, tcbParts.TeeSpl))
 	extensions = append(extensions, extension.NewBigIntExtension(currentTCBPartsSnpSplOID, tcbParts.SnpSpl))
 	extensions = append(extensions, extension.NewBigIntExtension(currentTCBPartsUcodeSplOID, tcbParts.UcodeSpl))
+	extensions = tcbParts.appendFmcSpl(extensions, currentTCBPartsFmcSplOID)
 
 	parsedPlatformInfo, err := abi.ParseSnpPlatformInfo(report.PlatformInfo)
 	if err != nil {
@@ -130,19 +138,21 @@ func claimsToCertExtension(report *sevsnp.Report) ([]pkix.Extension, error) {
 	extensions = append(extensions, extension.NewBytesExtension(reportIDOID, report.ReportId))
 	extensions = append(extensions, extension.NewBytesExtension(reportIDMAOID, report.ReportIdMa))
 
-	tcbParts = kds.DecomposeTCBVersionV0(report.ReportedTcb)
+	tcbParts = decomposeReportTCB(report, report.ReportedTcb)
 	extensions = append(extensions, extension.NewBigIntExtension(reportedTCBPartsBlSplOID, tcbParts.BlSpl))
 	extensions = append(extensions, extension.NewBigIntExtension(reportedTCBPartsTeeSplOID, tcbParts.TeeSpl))
 	extensions = append(extensions, extension.NewBigIntExtension(reportedTCBPartsSnpSplOID, tcbParts.SnpSpl))
 	extensions = append(extensions, extension.NewBigIntExtension(reportedTCBPartsUcodeSplOID, tcbParts.UcodeSpl))
+	extensions = tcbParts.appendFmcSpl(extensions, reportedTCBPartsFmcSplOID)
 
 	extensions = append(extensions, extension.NewBytesExtension(chipIDOID, report.ChipId))
 
-	tcbParts = kds.DecomposeTCBVersionV0(report.CommittedTcb)
+	tcbParts = decomposeReportTCB(report, report.CommittedTcb)
 	extensions = append(extensions, extension.NewBigIntExtension(committedTCBPartsBlSplOID, tcbParts.BlSpl))
 	extensions = append(extensions, extension.NewBigIntExtension(committedTCBPartsTeeSplOID, tcbParts.TeeSpl))
 	extensions = append(extensions, extension.NewBigIntExtension(committedTCBPartsSnpSplOID, tcbParts.SnpSpl))
 	extensions = append(extensions, extension.NewBigIntExtension(committedTCBPartsUcodeSplOID, tcbParts.UcodeSpl))
+	extensions = tcbParts.appendFmcSpl(extensions, committedTCBPartsFmcSplOID)
 
 	extensions = append(extensions, extension.NewBigIntExtension(currentBuildOID, report.CurrentBuild))
 	extensions = append(extensions, extension.NewBigIntExtension(currentMinorOID, report.CurrentMinor))
@@ -151,11 +161,44 @@ func claimsToCertExtension(report *sevsnp.Report) ([]pkix.Extension, error) {
 	extensions = append(extensions, extension.NewBigIntExtension(committedMinorOID, report.CommittedMinor))
 	extensions = append(extensions, extension.NewBigIntExtension(committedMajorOID, report.CommittedMajor))
 
-	tcbParts = kds.DecomposeTCBVersionV0(report.LaunchTcb)
+	tcbParts = decomposeReportTCB(report, report.LaunchTcb)
 	extensions = append(extensions, extension.NewBigIntExtension(launchTCBPartsBlSplOID, tcbParts.BlSpl))
 	extensions = append(extensions, extension.NewBigIntExtension(launchTCBPartsTeeSplOID, tcbParts.TeeSpl))
 	extensions = append(extensions, extension.NewBigIntExtension(launchTCBPartsSnpSplOID, tcbParts.SnpSpl))
 	extensions = append(extensions, extension.NewBigIntExtension(launchTCBPartsUcodeSplOID, tcbParts.UcodeSpl))
+	extensions = tcbParts.appendFmcSpl(extensions, launchTCBPartsFmcSplOID)
 
 	return extension.ConvertExtensions(extensions)
+}
+
+// reportTCBParts holds the TCB components of a report.
+type reportTCBParts struct {
+	BlSpl, TeeSpl, SnpSpl, UcodeSpl uint8
+	// FmcSpl is only valid if HasFmcSpl is set, which is the case for Turin and later.
+	FmcSpl    uint8
+	HasFmcSpl bool
+}
+
+// appendFmcSpl appends the FMC SPL extension if the TCB layout has one.
+func (p reportTCBParts) appendFmcSpl(extensions []extension.Extension, oid asn1.ObjectIdentifier) []extension.Extension {
+	if !p.HasFmcSpl {
+		return extensions
+	}
+	return append(extensions, extension.NewBigIntExtension(oid, p.FmcSpl))
+}
+
+// decomposeReportTCB splits a raw TCB value of the report in the layout of the report's product line.
+// It falls back to the legacy layout if the product line is unknown.
+func decomposeReportTCB(report *sevsnp.Report, raw uint64) reportTCBParts {
+	if fms := report.GetCpuid1EaxFms(); fms != 0 {
+		tcb, err := kds.DecomposeProductTCB(kds.ProductLineFromFms(fms), raw)
+		if v1, ok := tcb.(kds.TCBVersionV1); err == nil && ok {
+			return reportTCBParts{
+				BlSpl: v1.BlSpl, TeeSpl: v1.TeeSpl, SnpSpl: v1.SnpSpl, UcodeSpl: v1.UcodeSpl,
+				FmcSpl: v1.FmcSpl, HasFmcSpl: true,
+			}
+		}
+	}
+	v0 := kds.DecomposeTCBVersionV0(raw)
+	return reportTCBParts{BlSpl: v0.BlSpl, TeeSpl: v0.TeeSpl, SnpSpl: v0.SnpSpl, UcodeSpl: v0.UcodeSpl}
 }

@@ -17,6 +17,7 @@ let
       products = [
         "Milan"
         "Genoa"
+        "Turin"
       ];
 
       # Compute the 1-vCPU launch digest once; all per-vCPU-count measurements

@@ -319,6 +319,10 @@ func TestAttestation(t *testing.T) {
 					SNPVersion:        toPtr(manifest.SVN(255)),
 					MicrocodeVersion:  toPtr(manifest.SVN(255)),
 				}
+				// The FMC SVN only exists in the TCB layout of Turin and later.
+				if m.ReferenceValues.SNP[0].ProductName == manifest.Turin {
+					m.ReferenceValues.SNP[0].MinimumTCB.FMCVersion = toPtr(manifest.SVN(255))
+				}
 			case platforms.IsTDX(platform):
 				// Duplicate the first validator.
 				m.ReferenceValues.TDX = append(m.ReferenceValues.TDX, m.ReferenceValues.TDX[0])

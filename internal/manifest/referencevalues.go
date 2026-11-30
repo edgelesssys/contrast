@@ -16,6 +16,7 @@ import (
 
 	"github.com/edgelesssys/contrast/internal/platforms"
 	"github.com/edgelesssys/go-sev-guest/abi"
+	"github.com/edgelesssys/go-sev-guest/kds"
 	"github.com/edgelesssys/go-sev-guest/verify/trust"
 	jsonpatch "github.com/evanphx/json-patch/v5"
 )
@@ -251,10 +252,17 @@ func (r SNPReferenceValues) Validate() error {
 	if r.MinimumTCB.MicrocodeVersion == nil {
 		minTCBErrs = append(minTCBErrs, newValidationError("MicrocodeVersion", ExpectedMissingReferenceValueError{Err: errors.New("field cannot be empty")}))
 	}
+	// Only Turin's TCB layout has an FMC component.
+	switch {
+	case r.ProductName == Turin && r.MinimumTCB.FMCVersion == nil:
+		minTCBErrs = append(minTCBErrs, newValidationError("FMCVersion", ExpectedMissingReferenceValueError{Err: errors.New("field cannot be empty")}))
+	case r.ProductName != Turin && r.MinimumTCB.FMCVersion != nil:
+		minTCBErrs = append(minTCBErrs, newValidationError("FMCVersion", fmt.Errorf("field is only valid for product %s", Turin)))
+	}
 	errs := []error{newValidationError("MinimumTCB", minTCBErrs...)}
 
 	switch r.ProductName {
-	case Milan, Genoa:
+	case Milan, Genoa, Turin:
 		// These are valid. We don't need to report an error.
 	default:
 		errs = append(errs, newValidationError("ProductName", fmt.Errorf("unknown product name: %s", r.ProductName)))
@@ -291,6 +299,28 @@ type SNPTCB struct {
 	TEEVersion        *SVN
 	SNPVersion        *SVN
 	MicrocodeVersion  *SVN
+	// FMCVersion is the minimum FMC SVN. It only exists in the TCB layout of Turin and later.
+	FMCVersion *SVN `json:",omitempty"`
+}
+
+// KDSTCB returns the TCB in the layout used by the given product line.
+// It must only be called on validated reference values.
+func (t SNPTCB) KDSTCB(productName ProductName) kds.TCBVersion {
+	if productName == Turin {
+		return kds.TCBVersionV1{
+			FmcSpl:   t.FMCVersion.UInt8(),
+			BlSpl:    t.BootloaderVersion.UInt8(),
+			TeeSpl:   t.TEEVersion.UInt8(),
+			SnpSpl:   t.SNPVersion.UInt8(),
+			UcodeSpl: t.MicrocodeVersion.UInt8(),
+		}
+	}
+	return kds.TCBVersionV0{
+		BlSpl:    t.BootloaderVersion.UInt8(),
+		TeeSpl:   t.TEEVersion.UInt8(),
+		SnpSpl:   t.SNPVersion.UInt8(),
+		UcodeSpl: t.MicrocodeVersion.UInt8(),
+	}
 }
 
 // ProductName is the name mentioned in the VCEK/ASK/ARK.
@@ -301,6 +331,8 @@ const (
 	Milan ProductName = "Milan"
 	// Genoa is the product name for 4th generation EPYC CPUs.
 	Genoa ProductName = "Genoa"
+	// Turin is the product name for 5th generation EPYC CPUs.
+	Turin ProductName = "Turin"
 )
 
 var (
@@ -310,6 +342,9 @@ var (
 	// source: https://kdsintf.amd.com/vcek/v1/Genoa/cert_chain
 	//go:embed Genoa.pem
 	askArkGenoaVcekBytes []byte
+	// source: https://kdsintf.amd.com/vcek/v1/Turin/cert_chain
+	//go:embed Turin.pem
+	askArkTurinVcekBytes []byte
 )
 
 func amdTrustedRootCerts(productName ProductName) (map[string][]*trust.AMDRootCerts, error) {
@@ -328,6 +363,12 @@ func amdTrustedRootCerts(productName ProductName) (map[string][]*trust.AMDRootCe
 			panic(fmt.Errorf("failed to parse cert: %w", err))
 		}
 		trustedRoots["Genoa"] = []*trust.AMDRootCerts{genoaCerts}
+	case Turin:
+		turinCerts := trust.AMDRootCertsProduct("Turin")
+		if err := turinCerts.FromKDSCertBytes(askArkTurinVcekBytes); err != nil {
+			panic(fmt.Errorf("failed to parse cert: %w", err))
+		}
+		trustedRoots["Turin"] = []*trust.AMDRootCerts{turinCerts}
 	default:
 		return nil, fmt.Errorf("unknown product name: %s", productName)
 	}

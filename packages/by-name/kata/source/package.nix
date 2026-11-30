@@ -138,6 +138,7 @@ rec {
 
       # Enables the Kata runtime to set the SNP ID blocks for the CPU model it is running on
       # based on Pod annotations. This allows us to run Pods with multiple CPUs.
+      # The host CPU model is detected from CPUID family and model, and Milan, Genoa and Turin hosts are supported.
       # This patch relies on changes made by 0001-emulate-CPU-model-that-most-closely-matches-the-host.patch
       # together with being specific to our use case. There are no plans to upstream it.
       ./0018-runtime-add-SNP-ID-block-from-Pod-annotations.patch

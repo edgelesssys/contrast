@@ -84,6 +84,9 @@ func buildVersionString() (string, error) {
 			printOptionalSVN("tee", snp.MinimumTCB.TEEVersion)
 			printOptionalSVN("snp", snp.MinimumTCB.SNPVersion)
 			printOptionalSVN("microcode", snp.MinimumTCB.MicrocodeVersion)
+			if snp.ProductName == manifest.Turin {
+				printOptionalSVN("fmc", snp.MinimumTCB.FMCVersion)
+			}
 		}
 		for _, tdx := range values.TDX {
 			fmt.Fprintf(versionsWriter, "\t- mrTd:\t%s\n", tdx.MrTd.String())
