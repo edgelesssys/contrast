@@ -42,6 +42,8 @@ var CPUSigs = map[string]uint32{
 	"EPYC-Milan-v2": CPUSig(25, 1, 1),
 	"EPYC-Genoa":    CPUSig(25, 17, 0),
 	"EPYC-Genoa-v1": CPUSig(25, 17, 0),
+	"EPYC-Turin":    CPUSig(26, 0, 0),
+	"EPYC-Turin-v1": CPUSig(26, 0, 0),
 }
 
 // LookupCPUSig returns the CPUID signature for the named CPU type, or an error.
@@ -54,13 +56,15 @@ func LookupCPUSig(cpuType string) (uint32, error) {
 }
 
 // CPUSigForProduct returns the CPUID signature for the given AMD SEV-SNP product name
-// ("Milan" → EPYC-Milan, "Genoa" → EPYC-Genoa).
+// ("Milan" → EPYC-Milan, "Genoa" → EPYC-Genoa, "Turin" → EPYC-Turin).
 func CPUSigForProduct(productName string) (uint32, error) {
 	switch productName {
 	case "Milan":
 		return LookupCPUSig("EPYC-Milan")
 	case "Genoa":
 		return LookupCPUSig("EPYC-Genoa")
+	case "Turin":
+		return LookupCPUSig("EPYC-Turin")
 	default:
 		return 0, fmt.Errorf("unknown SNP product name %q", productName)
 	}

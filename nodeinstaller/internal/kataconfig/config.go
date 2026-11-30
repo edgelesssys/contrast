@@ -37,7 +37,7 @@ func KataRuntimeConfig(
 		config.Hypervisor["qemu"]["tdx_quote_generation_service_socket_port"] = 4050
 	case platforms.IsSNP(platform) || platforms.IsInsecure(platform):
 		if !platforms.IsInsecure(platform) {
-			for _, productLine := range []string{"_Milan", "_Genoa"} {
+			for _, productLine := range []string{"_Milan", "_Genoa", "_Turin"} {
 				for _, annotationType := range []string{"snp_id_block", "snp_id_auth", "snp_guest_policy"} {
 					customContrastAnnotations = append(customContrastAnnotations, annotationType+productLine)
 				}

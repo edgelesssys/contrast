@@ -934,7 +934,7 @@ func patchIDBlockAnnotation(res any, mnf *manifest.Manifest) error {
 			meta.Annotations = make(map[string]string)
 		}
 
-		products := []string{string(manifest.Genoa), string(manifest.Milan)}
+		products := []string{string(manifest.Genoa), string(manifest.Milan), string(manifest.Turin)}
 		var errs error
 		var found bool
 		for _, product := range products {

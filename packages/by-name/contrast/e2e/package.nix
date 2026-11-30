@@ -45,6 +45,7 @@ buildGoModule {
           "cli/cmd/assets/image-replacements.txt"
           "internal/manifest/Milan.pem"
           "internal/manifest/Genoa.pem"
+          "internal/manifest/Turin.pem"
           "internal/manifest/Intel_SGX_Provisioning_Certification_RootCA.pem"
         ])
         ++ [

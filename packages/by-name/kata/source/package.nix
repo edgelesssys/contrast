@@ -188,6 +188,9 @@ rec {
       # always fail wrongfully.
       # TODO(charludo): DROP once kata fixes https://github.com/kata-containers/kata-containers/issues/11757.
       ./0025-genpolicy-unconditionally-skip-guest-pull-security-c.patch
+
+      # Select the EPYC-Turin CPU model and Turin-specific SNP ID blocks on Turin hosts.
+      ./0026-runtime-Turin-support.patch
     ];
 
     # The rules.rego unit tests only run on linux, since open-policy-agent fails to build on darwin.

@@ -45,6 +45,7 @@ buildGoModule (finalAttrs: {
         ))
         (path.append root "internal/manifest/Milan.pem")
         (path.append root "internal/manifest/Genoa.pem")
+        (path.append root "internal/manifest/Turin.pem")
         (path.append root "internal/manifest/Intel_SGX_Provisioning_Certification_RootCA.pem")
         (fileset.intersection (fileset.fileFilter (file: hasSuffix ".go" file.name) root) (
           fileset.unions [
@@ -59,7 +60,7 @@ buildGoModule (finalAttrs: {
     };
 
   proxyVendor = true;
-  vendorHash = "sha256-bvzX6fQYnG/cipwJXbq4Pa+bHW/c1/vCfsl6rbmqUwg=";
+  vendorHash = "sha256-vcrFxTh8G6FXcAaAL/W1W76rYBXJRVkmGvkD+DPoJRo=";
 
   subPackages = packageOutputs;
 

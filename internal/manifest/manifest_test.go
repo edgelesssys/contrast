@@ -114,6 +114,27 @@ func TestValidate(t *testing.T) {
 			},
 			wantErr: true,
 		},
+		"valid Turin reference values": {
+			m: newTestManifestSNP(),
+			mutate: func(m *Manifest) {
+				m.ReferenceValues.SNP[0].ProductName = Turin
+				m.ReferenceValues.SNP[0].MinimumTCB.FMCVersion = new(SVN(1))
+			},
+		},
+		"Turin without FMC version": {
+			m: newTestManifestSNP(),
+			mutate: func(m *Manifest) {
+				m.ReferenceValues.SNP[0].ProductName = Turin
+			},
+			wantErr: true,
+		},
+		"FMC version for non-Turin product": {
+			m: newTestManifestSNP(),
+			mutate: func(m *Manifest) {
+				m.ReferenceValues.SNP[0].MinimumTCB.FMCVersion = new(SVN(1))
+			},
+			wantErr: true,
+		},
 		"apeip empty": {
 			m: newTestManifestSNP(),
 			mutate: func(m *Manifest) {

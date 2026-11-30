@@ -1,0 +1,282 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Charlotte Hartmann Paludo <git@charlotteharludo.com>
+Date: Mon, 30 Nov 2026 16:58:56 +0100
+Subject: [PATCH] runtime: Turin support
+
+Signed-off-by: Charlotte Hartmann Paludo <git@charlotteharludo.com>
+---
+ src/libs/kata-types/src/annotations/mod.rs    | 14 +++++++
+ .../kata-types/src/config/hypervisor/mod.rs   | 13 ++++++
+ .../hypervisor/src/qemu/cmdline_generator.rs  | 42 +++++++++++++------
+ src/runtime/pkg/oci/utils.go                  | 13 ++++++
+ src/runtime/virtcontainers/hypervisor.go      | 11 +++++
+ .../pkg/annotations/annotations.go            |  3 ++
+ src/runtime/virtcontainers/qemu_amd64.go      | 37 +++++++++++-----
+ 7 files changed, 110 insertions(+), 23 deletions(-)
+
+diff --git a/src/libs/kata-types/src/annotations/mod.rs b/src/libs/kata-types/src/annotations/mod.rs
+index d8ee9d389f38a65d9e79b2d546a9d639a3c667fb..6256d0c289f62d7cb40cb13d23765507755e59dc 100644
+--- a/src/libs/kata-types/src/annotations/mod.rs
++++ b/src/libs/kata-types/src/annotations/mod.rs
+@@ -274,6 +274,8 @@ pub const KATA_ANNO_CFG_HYPERVISOR_INIT_DATA: &str =
+ pub const KATA_ANNO_SNP_SUFFIX_MILAN: &str = "_Milan";
+ /// Suffix added to SNP related annotations for the Genoa platform.
+ pub const KATA_ANNO_SNP_SUFFIX_GENOA: &str = "_Genoa";
++/// Suffix added to SNP related annotations for the Turin platform.
++pub const KATA_ANNO_SNP_SUFFIX_TURIN: &str = "_Turin";
+ /// A sandbox annotation to provide a custom SNP ID block for the VM.
+ pub const KATA_ANNO_CFG_HYPERVISOR_SNP_ID_BLOCK: &str =
+     "io.katacontainers.config.hypervisor.snp_id_block";
+@@ -959,6 +961,18 @@ impl Annotation {
+                             Err(_) => return Err(u32_err),
+                         }
+                     }
++                    key if key == format!("{}{}", KATA_ANNO_CFG_HYPERVISOR_SNP_ID_BLOCK, KATA_ANNO_SNP_SUFFIX_TURIN) => {
++                        hv.security_info.snp_id_block_turin = value.to_string();
++                    }
++                    key if key == format!("{}{}", KATA_ANNO_CFG_HYPERVISOR_SNP_ID_AUTH, KATA_ANNO_SNP_SUFFIX_TURIN) => {
++                        hv.security_info.snp_id_auth_turin = value.to_string();
++                    }
++                    key if key == format!("{}{}", KATA_ANNO_CFG_HYPERVISOR_SNP_GUEST_POLICY, KATA_ANNO_SNP_SUFFIX_TURIN) => {
++                        match value.parse::<u32>() {
++                            Ok(policy) => hv.security_info.snp_guest_policy_turin = Some(policy),
++                            Err(_) => return Err(u32_err),
++                        }
++                    }
+                     KATA_ANNO_CFG_HYPERVISOR_DEFAULT_GPUS => match self.get_value::<u32>(key) {
+                         Ok(r) => {
+                             hv.remote_info.default_gpus = r.unwrap_or_default();
+diff --git a/src/libs/kata-types/src/config/hypervisor/mod.rs b/src/libs/kata-types/src/config/hypervisor/mod.rs
+index bf0f8627f4f434d6deb224f55fc4ba2e3b2d763e..81a922cda15049dde6d7eb119dddf4afe361b3d3 100644
+--- a/src/libs/kata-types/src/config/hypervisor/mod.rs
++++ b/src/libs/kata-types/src/config/hypervisor/mod.rs
+@@ -1374,6 +1374,19 @@ pub struct SecurityInfo {
+     #[serde(default)]
+     pub snp_guest_policy_genoa: Option<u32>,
+ 
++    /// Per-CPU-model SNP 'ID Block' for Turin (96-byte, base64-encoded).
++    #[serde(default)]
++    pub snp_id_block_turin: String,
++
++    /// Per-CPU-model SNP 'ID Authentication Information Structure' for Turin (4096-byte, base64-encoded).
++    #[serde(default)]
++    pub snp_id_auth_turin: String,
++
++    /// Per-CPU-model SNP Guest Policy for Turin.
++    /// If unset, falls back to `snp_guest_policy`.
++    #[serde(default)]
++    pub snp_guest_policy_turin: Option<u32>,
++
+     /// Path to OCI hook binaries in the *guest rootfs*.
+     ///
+     /// This setting does not affect host-side hooks, which must instead be
+diff --git a/src/runtime-rs/crates/hypervisor/src/qemu/cmdline_generator.rs b/src/runtime-rs/crates/hypervisor/src/qemu/cmdline_generator.rs
+index 43ad21fcffd9484ccab77fb20f63a18aa6e46cca..895c5d3ca4c6574eb8e4e40a4f6bef6af0552334 100644
+--- a/src/runtime-rs/crates/hypervisor/src/qemu/cmdline_generator.rs
++++ b/src/runtime-rs/crates/hypervisor/src/qemu/cmdline_generator.rs
+@@ -2963,23 +2963,32 @@ fn is_running_in_vm() -> Result<bool> {
+ 
+ const CPU_MODEL_EPYC_MILAN: &str = "EPYC-Milan";
+ const CPU_MODEL_EPYC_GENOA: &str = "EPYC-Genoa";
++const CPU_MODEL_EPYC_TURIN: &str = "EPYC-Turin";
+ const CPU_MODEL_EPYC_GENERIC: &str = "EPYC-v4";
+ 
+ fn detect_amd_cpu_model() -> &'static str {
+-    let cpuinfo = match read_to_string("/proc/cpuinfo") {
+-        Ok(s) => s,
+-        Err(_) => return CPU_MODEL_EPYC_GENERIC,
+-    };
++    match read_to_string("/proc/cpuinfo") {
++        Ok(cpuinfo) => amd_cpu_model_from_cpuinfo(&cpuinfo),
++        Err(_) => CPU_MODEL_EPYC_GENERIC,
++    }
++}
+ 
+-    let model = cpuinfo
+-        .lines()
+-        .find(|line| line.starts_with("model\t"))
+-        .and_then(|line| line.split(':').nth(1))
+-        .and_then(|val| val.trim().parse::<u32>().ok());
++/// Decides which CPU model line to emulate based on the host CPU's family and model values,
++/// as listed (in decimal) in /proc/cpuinfo.
++fn amd_cpu_model_from_cpuinfo(cpuinfo: &str) -> &'static str {
++    let field = |name: &str| {
++        cpuinfo
++            .lines()
++            .find(|line| line.split(':').next().map(str::trim) == Some(name))
++            .and_then(|line| line.split(':').nth(1))
++            .and_then(|val| val.trim().parse::<u32>().ok())
++    };
+ 
+-    match model {
+-        Some(0x01) => CPU_MODEL_EPYC_MILAN,
+-        Some(0x11) => CPU_MODEL_EPYC_GENOA,
++    match (field("cpu family"), field("model")) {
++        (Some(0x19), Some(0x01)) => CPU_MODEL_EPYC_MILAN,
++        (Some(0x19), Some(0x11)) => CPU_MODEL_EPYC_GENOA,
++        // Turin and Turin dense have extended model 0h and 1h.
++        (Some(0x1a), Some(model)) if model >> 4 <= 1 => CPU_MODEL_EPYC_TURIN,
+         _ => CPU_MODEL_EPYC_GENERIC,
+     }
+ }
+@@ -3576,6 +3585,15 @@ impl<'a> QemuCmdLine<'a> {
+                 sev_snp_object.set_id_block(self.config.security_info.snp_id_block_genoa.clone());
+                 sev_snp_object.set_id_auth(self.config.security_info.snp_id_auth_genoa.clone());
+             }
++            CPU_MODEL_EPYC_TURIN => {
++                if let Some(policy) = self.config.security_info.snp_guest_policy_turin {
++                    sev_snp_object.set_policy(policy);
++                } else {
++                    sev_snp_object.set_policy(self.config.security_info.snp_guest_policy);
++                }
++                sev_snp_object.set_id_block(self.config.security_info.snp_id_block_turin.clone());
++                sev_snp_object.set_id_auth(self.config.security_info.snp_id_auth_turin.clone());
++            }
+             _ => {
+                 sev_snp_object.set_policy(self.config.security_info.snp_guest_policy);
+                 sev_snp_object.set_id_block(self.config.security_info.snp_id_block.clone());
+diff --git a/src/runtime/pkg/oci/utils.go b/src/runtime/pkg/oci/utils.go
+index f651ddecc78fdcbae4f35443bf407da94d890cf5..3ccbd3f45dae7313e2a1041a69478ba72c48185b 100644
+--- a/src/runtime/pkg/oci/utils.go
++++ b/src/runtime/pkg/oci/utils.go
+@@ -691,6 +691,19 @@ func addHypervisorConfigOverrides(ocispec specs.Spec, config *vc.SandboxConfig,
+ 		}
+ 		config.HypervisorConfig.SnpGuestPolicyGenoa = &guestPolicy
+ 	}
++	if value := ocispec.Annotations[vcAnnotations.SNPIDBlock+vcAnnotations.TurinSuffix]; value != "" {
++		config.HypervisorConfig.SnpIdBlockTurin = value
++	}
++	if value := ocispec.Annotations[vcAnnotations.SNPIDAuth+vcAnnotations.TurinSuffix]; value != "" {
++		config.HypervisorConfig.SnpIdAuthTurin = value
++	}
++	if value := ocispec.Annotations[vcAnnotations.SNPGuestPolicy+vcAnnotations.TurinSuffix]; value != "" {
++		guestPolicy, err := strconv.ParseUint(value, 10, 64)
++		if err != nil {
++			return fmt.Errorf("Couldn't parse Turin SNP guest policy '%s': %w", value, err)
++		}
++		config.HypervisorConfig.SnpGuestPolicyTurin = &guestPolicy
++	}
+ 
+ 	if err := addHypervisorGPUOverrides(ocispec, config); err != nil {
+ 		return err
+diff --git a/src/runtime/virtcontainers/hypervisor.go b/src/runtime/virtcontainers/hypervisor.go
+index fec04bbf992cda03d7220d18121417327d0344d4..0c760f9a984e05e33ba08ec7c4a4cfcfc133ea37 100644
+--- a/src/runtime/virtcontainers/hypervisor.go
++++ b/src/runtime/virtcontainers/hypervisor.go
+@@ -641,6 +641,10 @@ type HypervisorConfig struct {
+ 	// specifically for Genoa CPUs
+ 	SnpIdBlockGenoa string
+ 
++	// SnpIdBlockTurin is the 96-byte, base64-encoded blob to provide the `ID Block` structure
++	// specifically for Turin CPUs
++	SnpIdBlockTurin string
++
+ 	// SnpIdAuth is the 4096-byte, base64-encoded blob to provide the ‘ID Authentication Information Structure’
+ 	// for the SNP_LAUNCH_FINISH command defined in the SEV-SNP firmware ABI (default: all-zero)
+ 	SnpIdAuth string
+@@ -653,6 +657,10 @@ type HypervisorConfig struct {
+ 	// specifically for Genoa CPUs.
+ 	SnpIdAuthGenoa string
+ 
++	// SnpIdAuthTurin is the 4096-byte, base64-encoded blob to provide the ‘ID Authentication Information Structure’
++	// specifically for Turin CPUs.
++	SnpIdAuthTurin string
++
+ 	// SnpGuestPolicy is the integer representation of the SEV-SNP guest policy.
+ 	SnpGuestPolicy *uint64
+ 
+@@ -662,6 +670,9 @@ type HypervisorConfig struct {
+ 	// SnpGuestPolicyGenoa is the integer representation of the SEV-SNP guest policy specifically for Genoa CPUs.
+ 	SnpGuestPolicyGenoa *uint64
+ 
++	// SnpGuestPolicyTurin is the integer representation of the SEV-SNP guest policy specifically for Turin CPUs.
++	SnpGuestPolicyTurin *uint64
++
+ 	// KernelParams are additional guest kernel parameters.
+ 	KernelParams []Param
+ 
+diff --git a/src/runtime/virtcontainers/pkg/annotations/annotations.go b/src/runtime/virtcontainers/pkg/annotations/annotations.go
+index 9b0f7efa593546f268261bbabf7cf3aad1c03d2f..5087ad7181349093741d0f6a2eedd7c114a646b8 100644
+--- a/src/runtime/virtcontainers/pkg/annotations/annotations.go
++++ b/src/runtime/virtcontainers/pkg/annotations/annotations.go
+@@ -277,6 +277,9 @@ const (
+ 	// GenoaSuffix is a suffix added to SNP related annotations for the Genoa platform.
+ 	GenoaSuffix = "_Genoa"
+ 
++	// TurinSuffix is a suffix added to SNP related annotations for the Turin platform.
++	TurinSuffix = "_Turin"
++
+ 	// SNPIDBlock is a sandbox annotation to provide a custom SNP ID block for the VM.
+ 	SNPIDBlock = kataAnnotHypervisorPrefix + "snp_id_block"
+ 
+diff --git a/src/runtime/virtcontainers/qemu_amd64.go b/src/runtime/virtcontainers/qemu_amd64.go
+index 3045f7420c8770d6b9769401431a57972bd82d05..921a346565a7f516db891f172fcc24bb53fcc82d 100644
+--- a/src/runtime/virtcontainers/qemu_amd64.go
++++ b/src/runtime/virtcontainers/qemu_amd64.go
+@@ -24,6 +24,7 @@ import (
+ const (
+ 	cpuModelEpycGenoa   = "EPYC-Genoa"
+ 	cpuModelEpycMilan   = "EPYC-Milan"
++	cpuModelEpycTurin   = "EPYC-Turin"
+ 	cpuModelEpycGeneric = "EPYC-v4"
+ )
+ 
+@@ -153,11 +154,19 @@ func newQemuArch(config HypervisorConfig) (qemuArch, error) {
+ 		q.snpIdBlock = config.SnpIdBlockGenoa
+ 		q.snpIdAuth = config.SnpIdAuthGenoa
+ 		q.snpGuestPolicy = config.SnpGuestPolicyGenoa
++	case cpuModelEpycTurin:
++		q.snpIdBlock = config.SnpIdBlockTurin
++		q.snpIdAuth = config.SnpIdAuthTurin
++		q.snpGuestPolicy = config.SnpGuestPolicyTurin
+ 	default:
+ 		q.snpIdBlock = config.SnpIdBlock
+ 		q.snpIdAuth = config.SnpIdAuth
+ 		q.snpGuestPolicy = config.SnpGuestPolicy
+ 	}
++	// Fall back to the general policy if no product-specific one is set, like runtime-rs does.
++	if q.snpGuestPolicy == nil {
++		q.snpGuestPolicy = config.SnpGuestPolicy
++	}
+ 
+ 	if config.ConfidentialGuest {
+ 		if err := q.enableProtection(); err != nil {
+@@ -260,17 +269,7 @@ func (q *qemuAmd64) cpuModel() string {
+ 	protection, err := availableGuestProtection()
+ 	if err == nil {
+ 		if protection == snpProtection && q.snpGuest {
+-			// Decide which CPU model line to emulate based on the host CPU's
+-			// model value.
+-			switch cpuid.DisplayModel {
+-			case 0x01:
+-				cpuModel = cpuModelEpycMilan
+-			case 0x11:
+-				cpuModel = cpuModelEpycGenoa
+-			default:
+-				// Fall back to a generic CPU.
+-				cpuModel = cpuModelEpycGeneric
+-			}
++			cpuModel = snpCPUModel(cpuid.DisplayFamily, cpuid.DisplayModel)
+ 		}
+ 	}
+ 
+@@ -414,3 +413,19 @@ func (q *qemuAmd64) appendProtectionDevice(devices []govmmQemu.Device, firmware,
+ 		return devices, "", fmt.Errorf("Unsupported guest protection technology: %v", q.protection)
+ 	}
+ }
++
++// snpCPUModel decides which CPU model line to emulate based on the host CPU's family and model values (CPUID Fn0000_0001_EAX).
++func snpCPUModel(family, model uint32) string {
++	switch {
++	case family == 0x19 && model == 0x01:
++		return cpuModelEpycMilan
++	case family == 0x19 && model == 0x11:
++		return cpuModelEpycGenoa
++	case family == 0x1a && model>>4 <= 1:
++		// Turin and Turin dense have extended model 0h and 1h.
++		return cpuModelEpycTurin
++	default:
++		// Fall back to a generic CPU.
++		return cpuModelEpycGeneric
++	}
++}
