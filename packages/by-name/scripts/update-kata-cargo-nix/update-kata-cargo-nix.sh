@@ -16,10 +16,6 @@ trap 'rm -rf "$workdir"' EXIT
 cp -r --no-preserve=mode,ownership "$src"/. "$workdir/"
 cd "$workdir"
 
-if [[ -f $hashes ]]; then
-  cp "$hashes" "$workdir/crate-hashes.json"
-fi
-
 echo "Running crate2nix generate" >&2
 crate2nix generate -f Cargo.toml -o Cargo.nix
 
