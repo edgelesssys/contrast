@@ -60,6 +60,7 @@ let
 
             serviceConfig = {
               Type = "oneshot";
+              Environment = "CONTRAST_LOG_LEVEL=debug CONTRAST_LOG_SUBSYSTEMS=*";
               ExecStart = "${lib.getExe contrast.initializer} report";
               # The qemu invocation below forwards ttyS0 to the host's stdout. Without console=ttyS0,
               # kernel and journal output go to /dev/console (tty0) instead, so redirecting the
