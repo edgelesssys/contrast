@@ -1,0 +1,25 @@
+[
+  [
+    {
+      "op": "test",
+      "path": "/Platform",
+      "value": "Metal-QEMU-SNP"
+    },
+    {
+      "op": "test",
+      "path": "/ProductName",
+      "value": "Turin"
+    },
+    {
+      "op": "replace",
+      "path": "/MinimumTCB",
+      "value": {
+        "BootloaderVersion": 1,
+        "FMCVersion": 1,
+        "TEEVersion": 1,
+        "SNPVersion": 8,
+        "MicrocodeVersion": 123
+      }
+    }
+  ]
+]
