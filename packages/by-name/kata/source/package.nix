@@ -189,6 +189,12 @@ rec {
       # always fail wrongfully.
       # TODO(charludo): DROP once kata fixes https://github.com/kata-containers/kata-containers/issues/11757.
       ./0025-genpolicy-unconditionally-skip-guest-pull-security-c.patch
+
+      # The agent dialer retries failed vsock dials without any pause. While the guest boots, the shim then allocates sockets faster than
+      # the kernel frees them, and the pod's memory cgroup OOM-kills QEMU.
+      # Observed on Turin hosts, where ~120MiB of AF_VSOCK slab piled up within 10s.
+      # TODO(charludo): upstream.
+      ./0026-runtime-back-off-between-failed-agent-dials.patch
     ];
 
     # The rules.rego unit tests only run on linux, since open-policy-agent fails to build on darwin.
