@@ -1,0 +1,38 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Charlotte Hartmann Paludo <git@charlotteharludo.com>
+Date: Tue, 1 Dec 2026 12:57:50 +0100
+Subject: [PATCH] runtime: back off between failed agent dials
+
+---
+ .../pkg/agent/protocols/client/client.go              | 11 +++++++++++
+ 1 file changed, 11 insertions(+)
+
+diff --git a/src/runtime/virtcontainers/pkg/agent/protocols/client/client.go b/src/runtime/virtcontainers/pkg/agent/protocols/client/client.go
+index 80e1427e82fcc2c9f42616a64b5562c8c88379a9..ef0ea93175c78caac463e3de1260bea34cf9366c 100644
+--- a/src/runtime/virtcontainers/pkg/agent/protocols/client/client.go
++++ b/src/runtime/virtcontainers/pkg/agent/protocols/client/client.go
+@@ -39,6 +39,9 @@ const (
+ 
+ var defaultDialTimeout = 30 * time.Second
+ 
++// dialRetryInterval is the pause between failed dial attempts in commonDialer.
++const dialRetryInterval = 10 * time.Millisecond
++
+ var hybridVSockPort uint32
+ var hybridVSockErrors uint32 = 0
+ 
+@@ -344,6 +347,14 @@ func commonDialer(timeout time.Duration, dialFunc func() (net.Conn, error), time
+ 				}
+ 				return
+ 			}
++
++			// Pause before retrying. Without this, a dial that fails fast (e.g. a vsock connection reset while the guest is still booting) 
++			// busy-loops and allocates sockets faster than the kernel frees them, which can exhaust the pod's memory limit.
++			select {
++			case <-cancel:
++				return
++			case <-time.After(dialRetryInterval):
++			}
+ 		}
+ 	}()
+ 
