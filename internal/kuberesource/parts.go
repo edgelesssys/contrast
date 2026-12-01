@@ -60,8 +60,8 @@ func ContrastRuntimeClass(platform platforms.Platform) (*RuntimeClassConfig, err
 		return nil, fmt.Errorf("getting default runtime handler: %w", err)
 	}
 
-	// Consists of the default VM memory, 70MiB for the Kata shim and 100MiB for qemu overhead.
-	memoryOverhead := platforms.DefaultMemoryInMebiBytes(platform) + 170
+	// Consists of the default VM memory, 70MiB for the Kata shim and 200MiB for qemu overhead.
+	memoryOverhead := platforms.DefaultMemoryInMebiBytes(platform) + 270
 	if platforms.IsGPU(platform) {
 		// GPU workloads consume more memory on the host with the cause yet to be found.
 		// Add extra headroom to avoid OOM kills from the host cgroup.
