@@ -548,6 +548,9 @@ get-credentials platform=default_platform:
         "Metal-QEMU-SNP-GPU"|"discovery")
             nix run -L .#base.scripts.get-credentials "projects/796962942582/secrets/discovery-kubeconf/versions/latest" Metal-QEMU-SNP-GPU k3s
         ;;
+        "em-turin")
+            nix run -L .#base.scripts.get-credentials "projects/796962942582/secrets/em-turin-kubeconfig/versions/latest" Metal-QEMU-SNP none
+        ;;
         "dev"|"hetzner-ax162-snp")
             nix run -L .#base.scripts.get-credentials "projects/796962942582/secrets/hetzner-ax162-snp-kubeconfig/versions/latest" Metal-QEMU-SNP k3s
         ;;
