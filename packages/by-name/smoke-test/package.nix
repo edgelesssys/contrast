@@ -122,7 +122,7 @@ writeShellApplication {
     # The guest signals success via isa-debug-exit, which makes QEMU exit with 33. Every other
     # exit code, including 0 from a plain poweroff, means the report was not generated.
     code=0
-    timeout 180 qemu-system-x86_64 \
+    timeout --foreground 180 qemu-system-x86_64 \
       -machine q35,accel=kvm,confidential-guest-support=snp \
       -object "sev-snp-guest,id=snp,cbitpos=$cbitpos,reduced-phys-bits=1,kernel-hashes=on" \
       -cpu "$cpu" \
@@ -134,7 +134,7 @@ writeShellApplication {
       -bios "${ovmf}" \
       -kernel "${kernel}" \
       -initrd "${initrd}" \
-      -append "${cmdline}" || code=$? # Add "console=ttyS0" to see kernel and journal output
+      -append "${cmdline}" < /dev/null || code=$? # Add "console=ttyS0" to see kernel and journal output
 
     if [[ $code -ne 33 ]]; then
       case $code in
