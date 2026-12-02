@@ -612,8 +612,25 @@ func PatchNamespaces(resources []any, namespace string) []any {
 	return resources
 }
 
-// PatchNodeInstallers patches the nodeinstaller DaemonSet to add node affinity for TDX-enabled nodes.
+// PatchNodeInstallers pins all nodeinstaller DaemonSets to the bare-metal nodes of our CI runner,
+// and additionally restricts the nodeinstaller of Metal-QEMU-TDX-GPU to TDX-enabled nodes.
+//
+// Without the pinning, every test namespace places a nodeinstaller on every node of the cluster,
+// which can exhaust small non-CC nodes and block the test until the DaemonSet times out.
+//
+// PatchNodeInstallers is only called from our e2e tests.
 func PatchNodeInstallers(resources []any, platform platforms.Platform) ([]any, error) {
+	for _, resource := range resources {
+		ds, ok := resource.(*applyappsv1.DaemonSetApplyConfiguration)
+		if !ok || ds.Labels[KubernetesAppPartOfLabel] != "contrast" || ds.Labels[KubernetesAppComponentLabel] != nodeInstallerComponent {
+			continue
+		}
+		if ds.Spec == nil || ds.Spec.Template == nil || ds.Spec.Template.Spec == nil {
+			return nil, fmt.Errorf("invalid Pod spec for node installer DaemonSet %q", ds.Labels[KubernetesAppNameLabel])
+		}
+		ds.Spec.Template.Spec.WithNodeSelector(map[string]string{MainRunnerNodeLabel: "true"})
+	}
+
 	if platform != platforms.MetalQEMUTDXGPU {
 		return resources, nil
 	}
