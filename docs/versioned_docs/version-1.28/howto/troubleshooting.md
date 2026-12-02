@@ -105,11 +105,11 @@ contrast --version
 contrast version v1.XX.X
 
 container image versions:
-    ghcr.io/edgelesssys/contrast/coordinator:v1.XX.X@sha256:...
-    ghcr.io/edgelesssys/contrast/initializer:v1.XX.X@sha256:...
-    ghcr.io/edgelesssys/contrast/service-mesh-proxy:v1.XX.X@sha256:...
-    ghcr.io/edgelesssys/contrast/node-installer-kata:v1.XX.X@sha256:...
-    ghcr.io/edgelesssys/contrast/node-installer-kata-gpu:v1.XX.X@sha256:...
+    ghcr.io/edgelesssys/contrast/coordinator:v1.28.0@sha256:02a57fecf97f6b91eb2b0d69c45aacf43c9f00cd953e75600b62101e84f0394a
+    ghcr.io/edgelesssys/contrast/initializer:v1.28.0@sha256:54416d0b75d0a5584b6c1775bb10b91e068bddf14dc85b63c621fd2fcd3331be
+    ghcr.io/edgelesssys/contrast/service-mesh-proxy:v1.28.0@sha256:ec67e569a7ae29610216611477b899d25cdaf4ca916555101e26e4d29e56f8bf
+    ghcr.io/edgelesssys/contrast/node-installer-kata:v1.28.0@sha256:0629e9c2ae2dcaec0dede9277a0a286e64e74bcecdbc506017c15173764595e0
+    ghcr.io/edgelesssys/contrast/node-installer-kata-gpu:v1.28.0@sha256:9256306f330a4ae7e88222d3521cc0a51dd839cf583f40d0a7f57cadfe5ecbf5
 
 reference values for Metal-QEMU-SNP platform:
     runtime handler:      contrast-cc-metal-qemu-snp-7173acb5
