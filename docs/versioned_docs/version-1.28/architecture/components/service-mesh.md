@@ -132,7 +132,7 @@ spec:
       - env:
           - name: CONTRAST_INGRESS_PROXY_CONFIG
             value: "web#8080#false##metrics#7890#true"
-        image: "ghcr.io/edgelesssys/contrast/service-mesh-proxy:latest"
+        image: "ghcr.io/edgelesssys/contrast/service-mesh-proxy:v1.28.0@sha256:ec67e569a7ae29610216611477b899d25cdaf4ca916555101e26e4d29e56f8bf"
         name: contrast-service-mesh
         restartPolicy: Always
         securityContext:
