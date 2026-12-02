@@ -165,6 +165,8 @@ func TestSetManifestV1(t *testing.T) {
 	t.Run("update manifest", func(t *testing.T) {
 		require := require.New(t)
 
+		// Setting the manifest takes the latest transition hash that `contrast verify` wrote to the workspace.
+		require.NoError(ct.RunVerify(t.Context()))
 		require.NoError(ct.RunSetHTTP(t.Context(), apitypesv1.Version))
 		state := attest(t)
 		require.Len(state.Manifests, 2)

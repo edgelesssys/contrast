@@ -84,6 +84,10 @@ func runSet(cmd *cobra.Command, args []string) error {
 		return fmt.Errorf("failed to parse flags: %w", err)
 	}
 
+	if flags.coordinator == "" && flags.coordinatorHTTP == "" {
+		return errors.New("either the \"coordinator\" or the \"coordinator-http\" flag must be set")
+	}
+
 	log, err := newCLILogger(cmd)
 	if err != nil {
 		return err
@@ -132,8 +136,9 @@ func runSet(cmd *cobra.Command, args []string) error {
 		return fmt.Errorf("checking policies match manifest: %w", err)
 	}
 
+	// The HTTP API always needs the previous transition hash, whether or not the update is atomic.
 	var previousTransitionHash []byte
-	if flags.atomic {
+	if flags.atomic || flags.coordinatorHTTP != "" {
 		if flags.latestTransition == "" {
 			data, err := os.ReadFile(filepath.Join(flags.workspaceDir, verifyDir, latestTransitionHashFilename))
 			if err != nil && !errors.Is(err, os.ErrNotExist) {
@@ -161,8 +166,8 @@ func runSet(cmd *cobra.Command, args []string) error {
 			// Using the HTTP API implies at least v1, so the SDK enforces that even if nothing pins a version.
 			minimumAPIVersion:      cmp.Or(pin, apiv1.Version),
 			manifest:               manifestBytes,
+			workloadOwnerPubKeys:   m.WorkloadOwnerPubKeys,
 			policies:               policyDocs,
-			atomic:                 flags.atomic,
 			previousTransitionHash: previousTransitionHash,
 			signature:              signatureBytes,
 			workloadOwnerKey:       workloadOwnerKey,
@@ -185,9 +190,6 @@ func runSet(cmd *cobra.Command, args []string) error {
 	} else {
 		if pin != "" {
 			return fmt.Errorf("API version %s is pinned, but the coordinator-http flag isn't set", pin)
-		}
-		if flags.coordinator == "" {
-			return errors.New("either the \"coordinator\" or the \"coordinator-http\" flag must be set")
 		}
 		kdsGetter, err := cachedHTTPSGetter(log, flags.collateralProxyURL)
 		if err != nil {
@@ -439,9 +441,10 @@ type httpSetRequest struct {
 	minimumAPIVersion string
 
 	manifest []byte
-	policies [][]byte
-	// atomic is set if the manifest must only be set at previousTransitionHash.
-	atomic                 bool
+	// workloadOwnerPubKeys are the workload owner keys listed in the manifest.
+	workloadOwnerPubKeys []manifest.HexString
+	policies             [][]byte
+	// previousTransitionHash is the hash of the transition the manifest is set after, all zeroes for the initial manifest.
 	previousTransitionHash []byte
 	// signature is a detached signature of the transition. If it's nil, the transition is signed with workloadOwnerKey, if set.
 	signature        []byte
@@ -473,97 +476,58 @@ func setManifestHTTP(ctx context.Context, out io.Writer, req *httpSetRequest, lo
 	ctx, cancel := context.WithTimeout(ctx, 180*time.Second)
 	defer cancel()
 
-	var send func(context.Context) (*apiv1.SetManifestResult, error)
-	prepare := retry.DoerFunc(func(ctx context.Context) error {
+	set := retry.DoerFunc(func(ctx context.Context) error {
 		version, err := client.NegotiateAPIVersion(ctx)
 		if err != nil {
 			return fmt.Errorf("negotiating API version: %w", err)
 		}
 		switch version {
 		case apiv1.Version:
-			send, err = prepareSetManifestV1(ctx, client.V1(), req)
+			result, err = setManifestV1(ctx, client.V1(), req)
 			return err
 		default:
 			return fmt.Errorf("setting a manifest isn't implemented for API version %q", version)
 		}
 	})
-	// Only retry the preparation if the Coordinator couldn't be reached. The request isn't idempotent, so it's sent once.
-	if err := retry.NewIntervalRetrier(prepare, time.Second, isDialError).Do(ctx); err != nil {
+	// Only retry if the Coordinator couldn't be reached. Otherwise, the request may have been sent, and it isn't idempotent.
+	if err := retry.NewIntervalRetrier(set, time.Second, isDialError).Do(ctx); err != nil {
 		return nil, err
 	}
-	return send(ctx)
+	return result, nil
 }
 
-// prepareSetManifestV1 builds the request that sets the manifest through version v1 of the Coordinator's HTTP API, and returns a func that sends it.
-func prepareSetManifestV1(ctx context.Context, api *apiv1.API, req *httpSetRequest) (func(context.Context) (*apiv1.SetManifestResult, error), error) {
-	previousTransitionHash := req.previousTransitionHash
-	if !req.atomic {
-		var err error
-		previousTransitionHash, err = getLatestTransitionV1(ctx, api)
-		if err != nil {
-			return nil, fmt.Errorf("getting latest transition: %w", err)
-		}
+// setManifestV1 sets the manifest through version v1 of the Coordinator's HTTP API.
+func setManifestV1(ctx context.Context, api *apiv1.API, req *httpSetRequest) (*apiv1.SetManifestResult, error) {
+	nonce, err := cryptohelpers.GenerateRandomBytes(apitypesv1.NonceSize)
+	if err != nil {
+		return nil, fmt.Errorf("generating nonce: %w", err)
 	}
 
 	signature := req.signature
 	if signature == nil && req.workloadOwnerKey != nil {
-		sign, err := mayAutoSign(req, previousTransitionHash)
-		if err != nil {
-			return nil, err
-		}
-		if sign {
-			signature, err = sdk.SignManifestTransition(req.workloadOwnerKey, req.manifest, previousTransitionHash)
+		if mayAutoSign(req) {
+			signature, err = sdk.SignManifestTransition(req.workloadOwnerKey, req.manifest, req.previousTransitionHash)
 			if err != nil {
 				return nil, fmt.Errorf("signing transition: %w", err)
 			}
 		}
 	}
 
-	return func(ctx context.Context) (*apiv1.SetManifestResult, error) {
-		nonce, err := cryptohelpers.GenerateRandomBytes(apitypesv1.NonceSize)
-		if err != nil {
-			return nil, fmt.Errorf("generating nonce: %w", err)
-		}
-		return api.SetManifest(ctx, &apitypesv1.SetManifestRequest{
-			Nonce:                  nonce,
-			Manifest:               req.manifest,
-			Policies:               req.policies,
-			PreviousTransitionHash: previousTransitionHash,
-			Signature:              signature,
-		})
-	}, nil
+	return api.SetManifest(ctx, &apitypesv1.SetManifestRequest{
+		Nonce:                  nonce,
+		Manifest:               req.manifest,
+		Policies:               req.policies,
+		PreviousTransitionHash: req.previousTransitionHash,
+		Signature:              signature,
+	})
 }
 
-// mayAutoSign reports whether the transition after previousTransitionHash may be signed with req.workloadOwnerKey.
-func mayAutoSign(req *httpSetRequest, previousTransitionHash []byte) (bool, error) {
-	if !bytes.Equal(previousTransitionHash, make([]byte, history.HashSize)) {
-		return true, nil
+// mayAutoSign reports whether the transition after req.previousTransitionHash may be signed with req.workloadOwnerKey.
+func mayAutoSign(req *httpSetRequest) bool {
+	if !bytes.Equal(req.previousTransitionHash, make([]byte, history.HashSize)) {
+		return true
 	}
-	var m manifest.Manifest
-	if err := json.Unmarshal(req.manifest, &m); err != nil {
-		return false, fmt.Errorf("unmarshaling manifest: %w", err)
-	}
-	return slices.Contains(m.WorkloadOwnerPubKeys, manifest.MarshalWorkloadOwnerPubKey(&req.workloadOwnerKey.PublicKey)), nil
-}
-
-// getLatestTransitionV1 returns the hash of the Coordinator's latest transition, or all zeroes if it has no manifest yet.
-func getLatestTransitionV1(ctx context.Context, api *apiv1.API) ([]byte, error) {
-	nonce, err := cryptohelpers.GenerateRandomBytes(apitypesv1.NonceSize)
-	if err != nil {
-		return nil, fmt.Errorf("generating nonce: %w", err)
-	}
-	attestation, err := api.GetAttestation(ctx, nonce)
-	if err != nil {
-		return nil, fmt.Errorf("getting attestation: %w", err)
-	}
-	state, err := api.ValidateAttestation(ctx, nonce, attestation)
-	switch {
-	case errors.Is(err, apiv1.ErrCoordinatorUninitialized):
-		return make([]byte, history.HashSize), nil
-	case err != nil:
-		return nil, fmt.Errorf("validating attestation: %w", err)
-	}
-	return state.LatestTransitionHash, nil
+	return slices.Contains(req.workloadOwnerPubKeys, manifest.MarshalWorkloadOwnerPubKey(&req.workloadOwnerKey.PublicKey))
 }
 
 // isDialError reports whether err occurred while connecting, in which case no request was sent.
