@@ -51,6 +51,10 @@
     {
       "version": "v1.27.0",
       "hash": "sha256-oxs99IoBdhBxCh74g9MKAab067qDsq0pVCfNsAjDrTs="
+    },
+    {
+      "version": "v1.28.0",
+      "hash": "sha256-WTc8YAM24pVrWEpGG8lLythhSiGLQWfnbG+8r652X1U="
     }
   ],
   "contrast-x86_64-linux": [
@@ -330,6 +334,10 @@
     {
       "version": "v1.27.0",
       "hash": "sha256-wOcR34oxRVwoqn90s9OIZFFnOo37akF12HuFvslyINM="
+    },
+    {
+      "version": "v1.28.0",
+      "hash": "sha256-c9dhnAhhCUtVo7avNdD9sJrcnyshgUFa2ZV/3Emv5UE="
     }
   ],
   "coordinator-aks-clh-snp.yml": [
@@ -800,6 +808,10 @@
     {
       "version": "v1.27.0",
       "hash": "sha256-mecLWrokYBgtEdeIl/A5relnvibv403Vgebp/3lQ9Pg="
+    },
+    {
+      "version": "v1.28.0",
+      "hash": "sha256-1y6MKH2BUIkrdgQ5QL//yua2TzfZxkE81LR3my5Xv6w="
     }
   ],
   "emojivoto-demo.yml": [
@@ -989,6 +1001,10 @@
     },
     {
       "version": "v1.27.0",
+      "hash": "sha256-onhRieO6zzSFwwbqeTfrYQb3ycHCO6oHLGqTgN2NMTo="
+    },
+    {
+      "version": "v1.28.0",
       "hash": "sha256-onhRieO6zzSFwwbqeTfrYQb3ycHCO6oHLGqTgN2NMTo="
     }
   ],
@@ -1190,6 +1206,10 @@
     {
       "version": "v1.27.0",
       "hash": "sha256-vJa6v6OeoFGzcEiwwyLkqRAMDQgahCLde+xCShUiXl0="
+    },
+    {
+      "version": "v1.28.0",
+      "hash": "sha256-vJa6v6OeoFGzcEiwwyLkqRAMDQgahCLde+xCShUiXl0="
     }
   ],
   "node-installer-target-config-k3s.yml": [
@@ -1283,6 +1303,10 @@
     },
     {
       "version": "v1.27.0",
+      "hash": "sha256-SzehvtWFWJR9sUJeZpeO3EK4ON40OGFucztqrq96JFE="
+    },
+    {
+      "version": "v1.28.0",
       "hash": "sha256-SzehvtWFWJR9sUJeZpeO3EK4ON40OGFucztqrq96JFE="
     }
   ],
@@ -1746,6 +1770,10 @@
     {
       "version": "v1.27.0",
       "hash": "sha256-p5evSSkR1PEEYlKdaktenaeRFZM9mKv6LYBmWN0mNP4="
+    },
+    {
+      "version": "v1.28.0",
+      "hash": "sha256-zovCeZXdUH2TVv9xH+dw814xaXL4Sjp3htIp7jU+DHo="
     }
   ],
   "runtime-metal-qemu-snp.yml": [
@@ -1908,6 +1936,10 @@
     {
       "version": "v1.27.0",
       "hash": "sha256-X9VYOUcUgSG7ovHeO9W2Zuy95CVtXpJ0bDkbpZVE1qY="
+    },
+    {
+      "version": "v1.28.0",
+      "hash": "sha256-PVULbq6g7EgzE6f49v3mXKHneio8YbWC+V7wVPOpe40="
     }
   ],
   "runtime-metal-qemu-tdx-gpu.yml": [
@@ -1986,6 +2018,10 @@
     {
       "version": "v1.27.0",
       "hash": "sha256-8Hegsvv9vHEamB+bdvwN9oJbB51pItlVQfcVGKQBeyM="
+    },
+    {
+      "version": "v1.28.0",
+      "hash": "sha256-ac1WWlB71r1i/1gn200Jp6JNjmqgtvBaGOXuTPIYMgs="
     }
   ],
   "runtime-metal-qemu-tdx.yml": [
@@ -2148,6 +2184,10 @@
     {
       "version": "v1.27.0",
       "hash": "sha256-ssqkvqf6wAZ5R9gobbMFrc/JK92Z4Cazvf6C9LdicYM="
+    },
+    {
+      "version": "v1.28.0",
+      "hash": "sha256-96Q82x8JzOty15iljEmUmmSq18HdoMqdj6GhseRXCeM="
     }
   ],
   "runtime-rke2-qemu-tdx.yml": [
@@ -2385,6 +2425,10 @@
     },
     {
       "version": "v1.27.0",
+      "hash": "sha256-RyYd1ZruLDdEr5Yz/gKtn663VPqASuLE4pQvrwcche8="
+    },
+    {
+      "version": "v1.28.0",
       "hash": "sha256-RyYd1ZruLDdEr5Yz/gKtn663VPqASuLE4pQvrwcche8="
     }
   ]
