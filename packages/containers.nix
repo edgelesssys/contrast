@@ -211,7 +211,8 @@
       contrastPkgs.smoke-test
     ];
     config = {
-      Cmd = [
+      # Use Entrypoint so we can append arguments.
+      Entrypoint = [
         (lib.getExe contrastPkgs.smoke-test)
       ];
     };
