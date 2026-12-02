@@ -372,6 +372,9 @@ func TestInitialManifestAuthorization(t *testing.T) {
 	require.NoError(t, err)
 	withoutKey, err := json.Marshal(manifestWithWorkloadOwnerKey(nil))
 	require.NoError(t, err)
+	// The listed key is valid hex, but not a public key.
+	withMalformedKey, err := json.Marshal(&manifest.Manifest{WorkloadOwnerPubKeys: []manifest.HexString{"0102"}})
+	require.NoError(t, err)
 
 	sign := func(key *ecdsa.PrivateKey, manifest []byte, previous [history.HashSize]byte) []byte {
 		tr := &history.Transition{ManifestHash: history.Digest(manifest), PreviousTransitionHash: previous}
@@ -382,14 +385,20 @@ func TestInitialManifestAuthorization(t *testing.T) {
 	}
 
 	for name, tc := range map[string]struct {
-		manifest   []byte
-		peerKey    *ecdsa.PrivateKey
-		signature  []byte
+		manifest  []byte
+		peerKey   *ecdsa.PrivateKey
+		signature []byte
+		// previous is the previous transition hash of the request, nil for none.
+		previous   []byte
 		wantGRPC   codes.Code
 		wantSigned codes.Code
 	}{
 		"without keys, unauthenticated": {
 			manifest: withoutKey,
+		},
+		"without keys, peer present": {
+			manifest: withoutKey,
+			peerKey:  trustedKey,
 		},
 		"without keys, signed": {
 			manifest:   withoutKey,
@@ -430,6 +439,24 @@ func TestInitialManifestAuthorization(t *testing.T) {
 			wantGRPC:   codes.PermissionDenied,
 			wantSigned: codes.PermissionDenied,
 		},
+		"malformed key, unauthenticated": {
+			manifest:   withMalformedKey,
+			wantGRPC:   codes.PermissionDenied,
+			wantSigned: codes.PermissionDenied,
+		},
+		"malformed key, signed": {
+			manifest:   withMalformedKey,
+			signature:  sign(trustedKey, withMalformedKey, [history.HashSize]byte{}),
+			wantGRPC:   codes.PermissionDenied,
+			wantSigned: codes.PermissionDenied,
+		},
+		"with keys, signed, but previous transition hash isn't zero": {
+			manifest:   withKey,
+			signature:  sign(trustedKey, withKey, [history.HashSize]byte{}),
+			previous:   []byte("previous"),
+			wantGRPC:   codes.FailedPrecondition,
+			wantSigned: codes.FailedPrecondition,
+		},
 		"with keys, signed over another previous transition": {
 			manifest:   withKey,
 			signature:  sign(trustedKey, withKey, history.Digest([]byte("previous"))),
@@ -454,8 +481,9 @@ func TestInitialManifestAuthorization(t *testing.T) {
 						want = tc.wantSigned
 					}
 					err := set(newCoordinator(), rpcContext(t.Context(), tc.peerKey), &userapi.SetManifestRequest{
-						Manifest:  tc.manifest,
-						Signature: tc.signature,
+						Manifest:               tc.manifest,
+						Signature:              tc.signature,
+						PreviousTransitionHash: tc.previous,
 					})
 					require.Equal(t, want, status.Code(err), "error: %v", err)
 				})
@@ -472,7 +500,7 @@ func TestSetManifestSigned(t *testing.T) {
 
 	sign := func(key *ecdsa.PrivateKey, manifest []byte, previous [history.HashSize]byte) []byte {
 		tr := &history.Transition{ManifestHash: history.Digest(manifest), PreviousTransitionHash: previous}
-		digest := tr.OwnerSigningDigest()
+		digest := history.Digest(tr.OwnerSigningMessage())
 		sig, err := ecdsa.SignASN1(rand.Reader, key, digest[:])
 		require.NoError(t, err)
 		return sig

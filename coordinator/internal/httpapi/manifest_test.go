@@ -109,6 +109,16 @@ func TestSetManifestHandler(t *testing.T) {
 			wantHTTPStatus: http.StatusForbidden,
 			wantCode:       apitypes.ErrorCodeInvalidSignature,
 		},
+		"initial manifest signed by an unlisted key": {
+			req: &apitypesv1.SetManifestRequest{
+				Nonce:                  nonce,
+				Manifest:               first,
+				PreviousTransitionHash: initialTransition,
+				Signature:              sign(otherKey, &history.Transition{ManifestHash: history.Digest(first)}),
+			},
+			wantHTTPStatus: http.StatusForbidden,
+			wantCode:       apitypes.ErrorCodeInvalidSignature,
+		},
 		"update": {
 			setup: []*apitypesv1.SetManifestRequest{
 				{Manifest: first, PreviousTransitionHash: initialTransition, Signature: sign(ownerKey, &history.Transition{ManifestHash: history.Digest(first)})},
