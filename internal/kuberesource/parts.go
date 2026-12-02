@@ -89,6 +89,9 @@ func NodeInstallers(namespace string, platforms []platforms.Platform) ([]*applya
 	return out, nil
 }
 
+// nodeInstallerComponent is the value of the component label of the node installer.
+const nodeInstallerComponent = "runtime"
+
 // NodeInstaller constructs a node installer daemon set.
 func NodeInstaller(namespace string, platform platforms.Platform) (*applyappsv1.DaemonSetApplyConfiguration, error) {
 	runtimeHandler, err := manifest.RuntimeHandler(platform)
@@ -97,7 +100,7 @@ func NodeInstaller(namespace string, platform platforms.Platform) (*applyappsv1.
 	}
 
 	name := fmt.Sprintf("%s-nodeinstaller", runtimeHandler)
-	const component = "runtime"
+	const component = nodeInstallerComponent
 
 	var nodeInstallerImageURL string
 	switch {

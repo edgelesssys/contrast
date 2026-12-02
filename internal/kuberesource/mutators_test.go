@@ -11,6 +11,7 @@ import (
 
 	"github.com/edgelesssys/contrast/internal/constants"
 	"github.com/edgelesssys/contrast/internal/manifest"
+	"github.com/edgelesssys/contrast/internal/platforms"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	corev1 "k8s.io/api/core/v1"
@@ -846,6 +847,41 @@ func TestSetCollateralProxyEnv(t *testing.T) {
 	require.True(ok)
 	require.Len(coord2.Spec.Containers[0].Env, 1)
 	assert.Equal(otherURL, *coord2.Spec.Containers[0].Env[0].Value)
+}
+
+func TestPatchNodeInstallers(t *testing.T) {
+	require := require.New(t)
+
+	daemonSet := func(name string, labels map[string]string) *applyappsv1.DaemonSetApplyConfiguration {
+		return applyappsv1.DaemonSet(name, "").WithLabels(labels).WithSpec(applyappsv1.DaemonSetSpec().
+			WithTemplate(applycorev1.PodTemplateSpec().WithSpec(applycorev1.PodSpec())))
+	}
+	resources := []any{
+		daemonSet("snp-nodeinstaller", ContrastLabels("snp-nodeinstaller", nodeInstallerComponent)),
+		daemonSet("tdx-nodeinstaller", ContrastLabels("tdx-nodeinstaller", nodeInstallerComponent)),
+		// Same component label, but not part of Contrast.
+		daemonSet("other-runtime", WorkloadLabels("other-runtime", nodeInstallerComponent)),
+		// Named like a node installer, but without the labels.
+		daemonSet("other-nodeinstaller", nil),
+	}
+
+	resources, err := PatchNodeInstallers(resources, platforms.MetalQEMUSNP)
+	require.NoError(err)
+	require.Len(resources, 4)
+
+	podSpec := func(r any) *applycorev1.PodSpecApplyConfiguration {
+		ds, ok := r.(*applyappsv1.DaemonSetApplyConfiguration)
+		require.True(ok)
+		return ds.Spec.Template.Spec
+	}
+	for _, r := range resources[:2] {
+		spec := podSpec(r)
+		require.Equal(map[string]string{MainRunnerNodeLabel: "true"}, spec.NodeSelector)
+		require.Nil(spec.Affinity, "TDX affinity must only be added on Metal-QEMU-TDX-GPU")
+	}
+	for _, r := range resources[2:] {
+		require.Empty(podSpec(r).NodeSelector, "only nodeinstaller DaemonSets must be pinned")
+	}
 }
 
 func TestMapPodSpecWithErrors(t *testing.T) {
