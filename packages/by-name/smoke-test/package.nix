@@ -9,18 +9,21 @@
   jq,
   snphost,
   coreutils,
+  gnugrep,
 
   contrast,
   OVMF-SNP,
+  OVMF-TDX,
   qemu-cc,
 }:
 
 let
-  # TODO(CON-497): TDX support
-
   # Avoid shipping all of the unrelated OVMF build outputs (~hundreds of MB).
-  ovmf = runCommand "OVMF" { } ''
+  ovmfSNP = runCommand "OVMF-SNP" { } ''
     cp ${OVMF-SNP}/FV/OVMF.fd $out
+  '';
+  ovmfTDX = runCommand "OVMF-TDX" { } ''
+    cp ${OVMF-TDX}/FV/OVMF.fd $out
   '';
 
   # VM image that will be started with QEMU.
@@ -28,8 +31,11 @@ let
   image = nixos [
     (_: {
       boot.loader.grub.enable = false;
-      # Provides /dev/sev-guest and the configfs-tsm report interface.
-      boot.initrd.kernelModules = [ "sev-guest" ];
+      # Provide /dev/sev-guest or /dev/tdx_guest and the configfs-tsm report interface.
+      boot.initrd.kernelModules = [
+        "sev-guest"
+        "tdx-guest"
+      ];
       boot.initrd.systemd = {
         enable = true;
 
@@ -62,10 +68,10 @@ let
               Type = "oneshot";
               Environment = "CONTRAST_LOG_LEVEL=debug CONTRAST_LOG_SUBSYSTEMS=*";
               ExecStart = "${lib.getExe contrast.initializer} report";
-              # The qemu invocation below forwards ttyS0 to the host's stdout. Without console=ttyS0,
-              # kernel and journal output go to /dev/console (tty0) instead, so redirecting the
-              # initializer's output to ttyS0 gets us only the report and its logs. TTYPath is needed
-              # because "tty" defaults to /dev/console.
+              # The qemu invocation in ./smoke-test.sh forwards ttyS0 to the host's stdout.
+              # Without console=ttyS0, kernel and journal output go to /dev/console (tty0) instead,
+              # so redirecting the initializer's output to ttyS0 gets us only the report and its logs.
+              # TTYPath is needed because "tty" defaults to /dev/console.
               StandardOutput = "tty";
               StandardError = "tty";
               TTYPath = "/dev/ttyS0";
@@ -86,65 +92,23 @@ let
       system.stateVersion = "26.05";
     })
   ];
-
-  kernel = "${image.config.system.build.kernel}/bzImage";
-  initrd = "${image.config.system.build.initialRamdisk}/initrd";
-  cmdline = lib.concatStringsSep " " image.config.boot.kernelParams;
 in
 
 writeShellApplication {
   name = "smoke-test";
   runtimeInputs = [
     coreutils
+    gnugrep
     jq
     qemu-cc
     snphost
   ];
-  text = ''
-    # QEMU requires cbitpos to match the host's value exactly. snphost exits non-zero if any of
-    # its checks fail, including ones irrelevant for running a CVM, so its exit code is ignored.
-    # The JSON may also be missing or invalid if snphost fails early, in which case cbitpos stays empty.
-    checks=$(snphost ok --output json || true)
-    cbitpos=$(jq -r '.tests[] | select(.name == "C-bit location") | .message' <<<"$checks" 2>/dev/null || true)
-    if [[ -z "$cbitpos" ]]; then
-      echo "Could not determine the C-bit position. Running \`snphost ok\` shows:" >&2
-      snphost ok >&2 || true
-      exit 1
-    fi
-
-    family=$(cat /proc/cpuinfo | grep "family" | cut -d: -f2 | grep -oE "[0-9]+" | head -n1)
-    case "$family" in
-      25) cpu=host ;;
-      26) cpu=EPYC-Turin ;;
-      *)  printf "Unsupported family %02xh\n" "$family" >&2; exit 1 ;;
-    esac
-
-    # The guest signals success via isa-debug-exit, which makes QEMU exit with 33. Every other
-    # exit code, including 0 from a plain poweroff, means the report was not generated.
-    code=0
-    timeout --foreground 180 qemu-system-x86_64 \
-      -machine q35,accel=kvm,confidential-guest-support=snp \
-      -object "sev-snp-guest,id=snp,cbitpos=$cbitpos,reduced-phys-bits=1,kernel-hashes=on" \
-      -cpu "$cpu" \
-      -m 1024M \
-      -serial stdio \
-      -display none \
-      -no-reboot \
-      -device isa-debug-exit,iobase=0xf4,iosize=0x04 \
-      -bios "${ovmf}" \
-      -kernel "${kernel}" \
-      -initrd "${initrd}" \
-      -append "${cmdline}" < /dev/null || code=$? # Add "console=ttyS0" to see kernel and journal output
-
-    if [[ $code -ne 33 ]]; then
-      case $code in
-        124) echo "QEMU timed out" >&2 ;;
-        0) echo "VM shut down without reporting success" >&2 ;;
-        *) echo "QEMU exited with code $code" >&2 ;;
-      esac
-      echo "Running \`snphost ok\` to check if SEV-SNP is initialized correctly:" >&2
-      snphost ok >&2 || true
-      exit 1
-    fi
-  '';
+  runtimeEnv = {
+    OVMF_SNP = ovmfSNP;
+    OVMF_TDX = ovmfTDX;
+    KERNEL = "${image.config.system.build.kernel}/bzImage";
+    INITRD = "${image.config.system.build.initialRamdisk}/initrd";
+    CMDLINE = lib.concatStringsSep " " image.config.boot.kernelParams;
+  };
+  text = builtins.readFile ./smoke-test.sh;
 }
