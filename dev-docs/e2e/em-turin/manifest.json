@@ -20,6 +20,16 @@
         "SNPVersion": 8,
         "MicrocodeVersion": 123
       }
+    },
+    {
+      "op": "replace",
+      "path": "/PlatformInfo/IOMMUWriteSafe",
+      "value": true
+    },
+    {
+      "op": "replace",
+      "path": "/PlatformInfo/AliasCheckComplete",
+      "value": true
     }
   ]
 ]
