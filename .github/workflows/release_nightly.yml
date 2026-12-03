@@ -187,6 +187,7 @@ jobs:
       TEAMS_CI_WEBHOOK: ${{ secrets.TEAMS_CI_WEBHOOK }}
       CONTRAST_GHCR_READ: ${{ secrets.CONTRAST_GHCR_READ }}
     permissions:
+      actions: read
       contents: read
       packages: write
 
