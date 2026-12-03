@@ -152,7 +152,7 @@ func (m *Manifest) HasSecurePlatforms() bool {
 // anyReferenceValue reports whether any SNP or TDX reference value's platform satisfies pred. pred
 // receives the parsed platform and whether parsing succeeded.
 func (m *Manifest) anyReferenceValue(pred func(p platforms.Platform, ok bool) bool) bool {
-	for _, v := range m.ReferenceValues.SNP {
+	for _, v := range m.ReferenceValues.AllSNP() {
 		p, err := platforms.FromString(v.Platform)
 		if pred(p, err == nil) {
 			return true
@@ -175,7 +175,7 @@ func (m *Manifest) SNPValidateOpts(kdsGetter *certcache.CachedHTTPSGetter) ([]SN
 	}
 
 	var out []SNPValidatorOptions
-	for _, refVal := range m.ReferenceValues.SNP {
+	for _, refVal := range m.ReferenceValues.AllSNP() {
 		if p, err := platforms.FromString(refVal.Platform); err == nil && platforms.IsInsecure(p) {
 			continue
 		}
