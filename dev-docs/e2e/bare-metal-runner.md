@@ -350,7 +350,14 @@ Execute the commands under https://github.com/edgelesssys/contrast/settings/acti
 the `github` user in their home directory.
 
 During the configuration step, always press ENTER to use the default
-settings. Don't execute `run.sh`, instead configure the runner
+settings, except at the labels step, where you enter the following extra labels:
+
+- one of `tdx`, `tdx-gpu`, `snp` or `snp-gpu`, depending on the hardware
+- the runner's own hostname
+
+Add the runner name to the label list in `.github/actionlint.yml`, too.
+
+Don't execute `run.sh`, instead configure the runner
 to start as a service. The instruction are taken from
 https://docs.github.com/en/actions/hosting-your-own-runners/managing-self-hosted-runners/configuring-the-self-hosted-runner-application-as-a-service
 ```bash
@@ -378,11 +385,6 @@ Finally, restart the actions runner to apply the path and environment changes:
 ```bash
 systemctl restart actions.runner.edgelesssys-contrast.$(hostname).service
 ```
-
-Add the necessary tags for the runner in GitHub by navigating to
-https://github.com/edgelesssys/contrast/settings/actions/runners
-selecting the newly added runner and adding the labels the runner fulfills,
-that's `tdx` for TDX servers and `snp` for SNP servers (or `tdx-gpu` and `snp-gpu`, respectively).
 
 ## Developer access
 
