@@ -121,6 +121,22 @@ func TestValidate(t *testing.T) {
 				m.ReferenceValues.SNP[0].MinimumTCB.FMCVersion = new(SVN(1))
 			},
 		},
+		"valid Turin reference values in snpTurin": {
+			m: newTestManifestSNP(),
+			mutate: func(m *Manifest) {
+				m.ReferenceValues.SNP[0].ProductName = Turin
+				m.ReferenceValues.SNP[0].MinimumTCB.FMCVersion = new(SVN(1))
+				m.ReferenceValues.MoveTurinToSNPTurin()
+			},
+		},
+		"non-Turin reference values in snpTurin": {
+			m: newTestManifestSNP(),
+			mutate: func(m *Manifest) {
+				m.ReferenceValues.SNPTurin = m.ReferenceValues.SNP
+				m.ReferenceValues.SNP = nil
+			},
+			wantErr: true,
+		},
 		"Turin without FMC version": {
 			m: newTestManifestSNP(),
 			mutate: func(m *Manifest) {
