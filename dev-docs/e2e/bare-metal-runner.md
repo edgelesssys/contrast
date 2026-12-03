@@ -350,7 +350,18 @@ Execute the commands under https://github.com/edgelesssys/contrast/settings/acti
 the `github` user in their home directory.
 
 During the configuration step, always press ENTER to use the default
-settings. Don't execute `run.sh`, instead configure the runner
+settings, except at the labels step, where you enter the following extra labels:
+
+- one of `tdx`, `tdx-gpu`, `snp` or `snp-gpu`, depending on the hardware
+- the runner's own hostname
+
+There are also a couple of code locations where the runner needs to be added:
+
+- `.github/workflows/bm_maintenance.yml` such that it's included in maintenance
+- `.github/workflows/update_bm_tcb_specs.yml` which updates Contrast-specific resources
+- `.github/actionlint.yml` so that it can be used as runner in the previous two jobs
+
+Don't execute `run.sh`, instead configure the runner
 to start as a service. The instruction are taken from
 https://docs.github.com/en/actions/hosting-your-own-runners/managing-self-hosted-runners/configuring-the-self-hosted-runner-application-as-a-service
 ```bash
@@ -378,11 +389,6 @@ Finally, restart the actions runner to apply the path and environment changes:
 ```bash
 systemctl restart actions.runner.edgelesssys-contrast.$(hostname).service
 ```
-
-Add the necessary tags for the runner in GitHub by navigating to
-https://github.com/edgelesssys/contrast/settings/actions/runners
-selecting the newly added runner and adding the labels the runner fulfills,
-that's `tdx` for TDX servers and `snp` for SNP servers (or `tdx-gpu` and `snp-gpu`, respectively).
 
 ## Developer access
 
@@ -451,8 +457,8 @@ The authentication fields will be filled by the update job.
 mirror = "https://$NODE:6443"
 ```
 
-Push the branch and run the `update_bm_tcb_specs` workflow on that branch.
-This adds the TCB reference values and the mirror configuration to the `default` namespace for e2es to pick up.
+Push the branch and run the `update_bm_tcb_specs` and `bm_maintenance` workflows on that branch.
+This adds the TCB reference values, the mirror configuration, and some required Kubernetes resources to the cluster for e2es to pick up.
 
 The TCB reference values will need to be updated after a host firmware upgrade or a TDX module change.
 Updating a TDX host's firmware regenerates the platform's SGX provisioning keys, which changes the PIID, so `AllowedPIIDs` goes stale and the platform has to be re-registered with Intel before it can produce quotes again.
