@@ -1,11 +1,8 @@
-name: bare metal maintenance per platform
+name: bare metal maintenance per runner
 
 on:
   workflow_call:
     inputs:
-      platform-name:
-        type: string
-        required: true
       runner:
         type: string
         required: true
@@ -15,27 +12,16 @@ on:
       is-gpu:
         type: boolean
         default: false
-    outputs:
-      update-resources:
-        description: "Result of the update-resources job"
-        value: ${{ jobs.update-resources.outputs.result }}
-      cleanup:
-        description: "Result of the cleanup job"
-        value: ${{ jobs.cleanup.outputs.result }}
-      cleanup-containerd:
-        description: "Result of the cleanup-containerd job"
-        value: ${{ jobs.cleanup-containerd.outputs.result }}
-      nix-gc:
-        description: "Result of the nix-gc job"
-        value: ${{ jobs.nix-gc.outputs.result }}
+      update-gpu-operator:
+        description: Whether to update the GPU operator. Only set this on clusters where the operator is used exclusively by Contrast.
+        type: boolean
+        default: false
 
 jobs:
   update-resources:
-    name: "Update resources ${{ inputs.platform-name }}"
+    name: "Update resources"
     runs-on: ${{ inputs.runner }}
     timeout-minutes: 30
-    outputs:
-      result: ${{ steps.report.outputs.result }}
     env:
       SET: base
     permissions:
@@ -61,25 +47,16 @@ jobs:
           sed -i "s#@@REPLACE_IMAGE@@#${IMAGE}#g" ./tools/bm-maintenance/cleanup-namespaces.yml
           kubectl apply -f ./tools/bm-maintenance/cleanup-namespaces.yml
       - name: Update gpu operator
-        if: ${{ inputs.is-gpu }}
-        env:
-          PLATFORM_NAME: ${{ inputs.platform-name }}
+        if: ${{ inputs.update-gpu-operator }}
         run: |
           GPU_OPERATOR_VERSION=$(jq -r '."gpu-operator".currentValue' ./tools/bm-maintenance/versions.json)
           OPTS=(--version "$GPU_OPERATOR_VERSION")
-          if [[ "${PLATFORM_NAME}" != "Metal-QEMU-TDX-GPU" ]]; then
-            nix run ".#${SET}.scripts.upgrade-gpu-operator" -- "${OPTS[@]}"
-          fi
-      - name: Report success
-        id: report
-        run: echo "result=success" >> "$GITHUB_OUTPUT"
+          nix run ".#${SET}.scripts.upgrade-gpu-operator" -- "${OPTS[@]}"
 
   cleanup:
-    name: "Cleanup ${{ inputs.platform-name }}"
+    name: "Cleanup"
     runs-on: ${{ inputs.runner }}
     timeout-minutes: 25
-    outputs:
-      result: ${{ steps.update.outputs.result }}
     permissions:
       contents: read
     steps:
@@ -88,7 +65,6 @@ jobs:
           persist-credentials: false
       - uses: nicknovitski/nix-develop@9be7cfb4b10451d3390a75dc18ad0465bed4932a # v1.2.1
       - name: Clean up each node
-        id: update
         env:
           IMAGE: ${{ inputs.image }}
         run: |
@@ -113,7 +89,6 @@ jobs:
             kubectl logs -n maintenance-cleanup job/cleanup-maintenance || true
           done
           [[ ${failed} -eq 0 ]]
-          echo "result=success" >> "$GITHUB_OUTPUT"
       - name: Collect logs and cleanup
         if: always()
         run: |
@@ -121,11 +96,9 @@ jobs:
           kubectl delete -f ./tools/bm-maintenance/cleanup.yml || true
 
   cleanup-containerd:
-    name: "Cleanup Containerd ${{ inputs.platform-name }}"
+    name: "Cleanup Containerd"
     runs-on: ${{ inputs.runner }}
     timeout-minutes: 25
-    outputs:
-      result: ${{ steps.update.outputs.result }}
     permissions:
       contents: read
     steps:
@@ -134,7 +107,6 @@ jobs:
           persist-credentials: false
       - uses: nicknovitski/nix-develop@9be7cfb4b10451d3390a75dc18ad0465bed4932a # v1.2.1
       - name: Clean containerd on each node
-        id: update
         env:
           IMAGE: ${{ inputs.image }}
         run: |
@@ -158,7 +130,6 @@ jobs:
             kubectl logs -n maintenance-containerd-cleanup job/containerd-cleanup-maintenance || true
           done
           [[ ${failed} -eq 0 ]]
-          echo "result=success" >> "$GITHUB_OUTPUT"
       - name: Collect logs and cleanup
         if: always()
         run: |
@@ -166,11 +137,9 @@ jobs:
           kubectl delete -f ./tools/bm-maintenance/cleanup-containerd.yml || true
 
   nix-gc:
-    name: "Nix gc ${{ inputs.platform-name }}"
+    name: "Nix gc"
     runs-on: ${{ inputs.runner }}
     timeout-minutes: 15
-    outputs:
-      result: ${{ steps.update.outputs.result }}
     permissions:
       contents: read
     steps:
@@ -192,10 +161,8 @@ jobs:
           sed -i "s#@@REPLACE_NODE@@#${node}#g" ./tools/bm-maintenance/nix-gc.yml
           kubectl apply -f ./tools/bm-maintenance/nix-gc.yml
       - name: Wait for nix garbage collection job
-        id: update
         run: |
           kubectl wait -n maintenance-nix-gc --for=condition=complete --timeout=600s job/nix-garbage-collection
-          echo "result=success" >> "$GITHUB_OUTPUT"
       - name: Collect diagnostics
         if: failure()
         run: |

@@ -24,8 +24,8 @@ runs:
       env:
         SKIP_PLATFORMS: ${{ inputs.skip_platforms }}
       run: |
-        # Platforms of e2e_nightly.yml. Metal-QEMU-SNP-DEV only runs maintenance there.
-        nightly_platforms='["Metal-QEMU-SNP", "Metal-QEMU-SNP-GPU", "Metal-QEMU-TDX", "Metal-QEMU-TDX-GPU", "Metal-QEMU-SNP-DEV"]'
+        # Platforms of e2e_nightly.yml.
+        nightly_platforms='["Metal-QEMU-SNP", "Metal-QEMU-SNP-GPU", "Metal-QEMU-TDX", "Metal-QEMU-TDX-GPU"]'
         release_test_platforms='[
           {"name": "Metal-QEMU-SNP", "linux-runner": "SNP", "is-public": true},
           {"name": "Metal-QEMU-SNP-GPU", "linux-runner": "SNP-GPU", "is-public": false},

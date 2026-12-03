@@ -179,7 +179,6 @@ jobs:
     uses: ./.github/workflows/e2e_nightly.yml
     with:
       skip-platforms: ${{ needs.process-inputs.outputs.SKIP_PLATFORMS }}
-      skip-maintenance: ${{ needs.process-inputs.outputs.KIND == 'patch' }}
     secrets:
       GITHUB_TOKEN_IN: ${{ secrets.GITHUB_TOKEN }}
       CACHIX_AUTH_TOKEN: ${{ secrets.CACHIX_AUTH_TOKEN }}
