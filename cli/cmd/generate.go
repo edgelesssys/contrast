@@ -78,6 +78,8 @@ subcommands.`,
 	must(cmd.Flags().MarkHidden("reference-value-patches"))
 	cmd.Flags().Bool("purge-empty-reference-values", false, "purge reference values with missing values from the manifest. Caution advised!")
 	must(cmd.Flags().MarkHidden("purge-empty-reference-values"))
+	cmd.Flags().Bool("manifest-compatibility-mode", false, "write Turin reference values to a separate field, so that clients before v1.28 can parse the manifest")
+	must(cmd.Flags().MarkHidden("manifest-compatibility-mode"))
 	cmd.Flags().StringArrayP("add-workload-owner-key", "w", []string{workloadOwnerPEM},
 		"add a workload owner key from a PEM file to the manifest (pass more than once to add multiple keys)")
 	cmd.Flags().StringArray("add-seedshare-owner-key", []string{seedshareOwnerPEM},
@@ -198,6 +200,12 @@ func runGenerate(cmd *cobra.Command, args []string) error {
 		for i := range mnf.ReferenceValues.SNP {
 			mnf.ReferenceValues.SNP[i].APEIP = manifest.NewHexString(apEIPBytes)
 		}
+		for i := range mnf.ReferenceValues.SNPTurin {
+			mnf.ReferenceValues.SNPTurin[i].APEIP = manifest.NewHexString(apEIPBytes)
+		}
+	}
+	if flags.manifestCompatibilityMode {
+		mnf.ReferenceValues.MoveTurinToSNPTurin()
 	}
 
 	var runtimeHandler string
@@ -845,13 +853,13 @@ func computeAndAnnotateIDBlockAnnotations(targetPlatform platforms.Platform, cpu
 	}
 
 	// Retrieve the guest policy from the manifest for the specific product.
-	policy, ok := snpGuestPolicyForProduct(mnf.ReferenceValues.SNP, targetPlatform, productName)
+	policy, ok := snpGuestPolicyForProduct(mnf.ReferenceValues.AllSNP(), targetPlatform, productName)
 	if !ok {
 		return fmt.Errorf("no SNP reference values with product %q found in manifest for platform %q", productName, targetPlatform)
 	}
 
 	// Derive the exact launch digest for the given vCPU count from the 1-vCPU seed and APEIP.
-	seed, apeip, ok := snpSeedAndAPEIPForProduct(mnf.ReferenceValues.SNP, targetPlatform, productName)
+	seed, apeip, ok := snpSeedAndAPEIPForProduct(mnf.ReferenceValues.AllSNP(), targetPlatform, productName)
 	if !ok || apeip == "" {
 		return fmt.Errorf("no SNP reference values with APEIP for product %q on platform %q", productName, targetPlatform)
 	}
@@ -1033,27 +1041,28 @@ func selectTDXReferenceValues(fileMap map[string][]*unstructured.Unstructured, m
 }
 
 type generateFlags struct {
-	policyPath               string
-	settingsPath             string
-	manifestPath             string
-	genpolicyCachePath       string
-	referenceValuesPlatform  platforms.Platform
-	referenceValuePatches    manifest.ReferenceValuePatches
-	purgeReferenceValues     bool
-	workloadOwnerKeys        []string
-	seedshareOwnerKeys       []string
-	disableUpdates           bool
-	workspaceDir             string
-	imageReplacementsFile    string
-	skipInitializer          bool
-	skipServiceMesh          bool
-	collateralProxyURL       string
-	injectImageStore         bool
-	insecureEnableDebugShell bool
-	calculatePodMemory       bool
-	insecureRegistries       []string
-	allowInsecureRuntimes    bool
-	outputFile               string
+	policyPath                string
+	settingsPath              string
+	manifestPath              string
+	genpolicyCachePath        string
+	referenceValuesPlatform   platforms.Platform
+	referenceValuePatches     manifest.ReferenceValuePatches
+	purgeReferenceValues      bool
+	manifestCompatibilityMode bool
+	workloadOwnerKeys         []string
+	seedshareOwnerKeys        []string
+	disableUpdates            bool
+	workspaceDir              string
+	imageReplacementsFile     string
+	skipInitializer           bool
+	skipServiceMesh           bool
+	collateralProxyURL        string
+	injectImageStore          bool
+	insecureEnableDebugShell  bool
+	calculatePodMemory        bool
+	insecureRegistries        []string
+	allowInsecureRuntimes     bool
+	outputFile                string
 }
 
 func parseGenerateFlags(cmd *cobra.Command) (*generateFlags, error) {
@@ -1090,6 +1099,10 @@ func parseGenerateFlags(cmd *cobra.Command) (*generateFlags, error) {
 		return nil, err
 	}
 	purgeReferenceValues, err := cmd.Flags().GetBool("purge-empty-reference-values")
+	if err != nil {
+		return nil, err
+	}
+	manifestCompatibilityMode, err := cmd.Flags().GetBool("manifest-compatibility-mode")
 	if err != nil {
 		return nil, err
 	}
@@ -1178,27 +1191,28 @@ func parseGenerateFlags(cmd *cobra.Command) (*generateFlags, error) {
 	}
 
 	return &generateFlags{
-		policyPath:               policyPath,
-		settingsPath:             settingsPath,
-		genpolicyCachePath:       genpolicyCachePath,
-		manifestPath:             manifestPath,
-		referenceValuesPlatform:  referenceValuesPlatform,
-		referenceValuePatches:    referenceValuePatches,
-		purgeReferenceValues:     purgeReferenceValues,
-		workloadOwnerKeys:        workloadOwnerKeys,
-		seedshareOwnerKeys:       seedshareOwnerKeys,
-		disableUpdates:           disableUpdates,
-		workspaceDir:             workspaceDir,
-		imageReplacementsFile:    imageReplacementsFile,
-		skipInitializer:          skipInitializer,
-		skipServiceMesh:          skipServiceMesh,
-		collateralProxyURL:       collateralProxyURL,
-		injectImageStore:         injectImageStore,
-		insecureEnableDebugShell: insecureEnableDebugShell,
-		calculatePodMemory:       calculatePodMemory,
-		insecureRegistries:       insecureRegistries,
-		allowInsecureRuntimes:    allowInsecureRuntimes,
-		outputFile:               outputFile,
+		policyPath:                policyPath,
+		settingsPath:              settingsPath,
+		genpolicyCachePath:        genpolicyCachePath,
+		manifestPath:              manifestPath,
+		referenceValuesPlatform:   referenceValuesPlatform,
+		referenceValuePatches:     referenceValuePatches,
+		purgeReferenceValues:      purgeReferenceValues,
+		manifestCompatibilityMode: manifestCompatibilityMode,
+		workloadOwnerKeys:         workloadOwnerKeys,
+		seedshareOwnerKeys:        seedshareOwnerKeys,
+		disableUpdates:            disableUpdates,
+		workspaceDir:              workspaceDir,
+		imageReplacementsFile:     imageReplacementsFile,
+		skipInitializer:           skipInitializer,
+		skipServiceMesh:           skipServiceMesh,
+		collateralProxyURL:        collateralProxyURL,
+		injectImageStore:          injectImageStore,
+		insecureEnableDebugShell:  insecureEnableDebugShell,
+		calculatePodMemory:        calculatePodMemory,
+		insecureRegistries:        insecureRegistries,
+		allowInsecureRuntimes:     allowInsecureRuntimes,
+		outputFile:                outputFile,
 	}, nil
 }
 

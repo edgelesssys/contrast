@@ -11,6 +11,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -67,20 +68,50 @@ func (e *EmbeddedReferenceValues) ForPlatform(platform platforms.Platform) (*Ref
 type ReferenceValues struct {
 	// SNP holds the reference values for SNP.
 	SNP []SNPReferenceValues `json:"snp,omitempty"`
+	// SNPTurin holds SNP reference values for Turin only.
+	// Clients before v1.28 reject manifests with Turin in SNP, but ignore this field.
+	SNPTurin []SNPReferenceValues `json:"snpTurin,omitempty"`
 	// TDX holds the reference values for TDX.
 	TDX []TDXReferenceValues `json:"tdx,omitempty"`
+}
+
+// AllSNP returns the reference values of SNP and SNPTurin.
+func (r ReferenceValues) AllSNP() []SNPReferenceValues {
+	return slices.Concat(r.SNP, r.SNPTurin)
+}
+
+// MoveTurinToSNPTurin moves all Turin reference values from SNP to SNPTurin.
+func (r *ReferenceValues) MoveTurinToSNPTurin() {
+	var snp []SNPReferenceValues
+	for _, v := range r.SNP {
+		if v.ProductName == Turin {
+			r.SNPTurin = append(r.SNPTurin, v)
+		} else {
+			snp = append(snp, v)
+		}
+	}
+	r.SNP = snp
 }
 
 // Validate checks the validity of all fields in the reference values.
 func (r ReferenceValues) Validate() error {
 	var errs []error
-	for i, v := range r.SNP {
-		var ve *ValidationError
-		err := v.Validate()
-		if errors.As(err, &ve) && ve.OnlyExpectedMissingReferenceValues() {
-			errs = append(errs, ExpectedMissingReferenceValueError{Err: fmt.Errorf("snp[%d]", i)})
-		} else if err != nil {
-			errs = append(errs, newValidationError(fmt.Sprintf("snp[%d]", i), err))
+	validateSNP := func(field string, values []SNPReferenceValues) {
+		for i, v := range values {
+			var ve *ValidationError
+			err := v.Validate()
+			if errors.As(err, &ve) && ve.OnlyExpectedMissingReferenceValues() {
+				errs = append(errs, ExpectedMissingReferenceValueError{Err: fmt.Errorf("%s[%d]", field, i)})
+			} else if err != nil {
+				errs = append(errs, newValidationError(fmt.Sprintf("%s[%d]", field, i), err))
+			}
+		}
+	}
+	validateSNP("snp", r.SNP)
+	validateSNP("snpTurin", r.SNPTurin)
+	for i, v := range r.SNPTurin {
+		if v.ProductName != Turin {
+			errs = append(errs, newValidationError(fmt.Sprintf("snpTurin[%d]", i), fmt.Errorf("product name must be %s, got %s", Turin, v.ProductName)))
 		}
 	}
 	for i, v := range r.TDX {
@@ -93,7 +124,7 @@ func (r ReferenceValues) Validate() error {
 		}
 	}
 
-	if len(r.SNP)+len(r.TDX) == 0 {
+	if len(r.SNP)+len(r.SNPTurin)+len(r.TDX) == 0 {
 		errs = append(errs, fmt.Errorf("reference values in manifest cannot be empty. Is the chosen platform supported?"))
 	}
 
@@ -103,16 +134,20 @@ func (r ReferenceValues) Validate() error {
 // PurgeEmpty modifies r in-place to remove empty/not-filled-in reference values.
 // Emptyness is decided by checking if validation only returns ExpectedMissingReferenceValueError errors.
 func (r *ReferenceValues) PurgeEmpty() {
-	snp := []SNPReferenceValues{}
-	for _, v := range r.SNP {
-		var ve *ValidationError
-		err := v.Validate()
-		if errors.As(err, &ve) && ve.OnlyExpectedMissingReferenceValues() {
-			continue
+	purgeSNP := func(values []SNPReferenceValues) []SNPReferenceValues {
+		snp := []SNPReferenceValues{}
+		for _, v := range values {
+			var ve *ValidationError
+			err := v.Validate()
+			if errors.As(err, &ve) && ve.OnlyExpectedMissingReferenceValues() {
+				continue
+			}
+			snp = append(snp, v)
 		}
-		snp = append(snp, v)
+		return snp
 	}
-	r.SNP = snp
+	r.SNP = purgeSNP(r.SNP)
+	r.SNPTurin = purgeSNP(r.SNPTurin)
 
 	tdx := []TDXReferenceValues{}
 	for _, v := range r.TDX {
@@ -187,6 +222,7 @@ func (r *ReferenceValues) Patch(patches ReferenceValuePatches) error {
 				return fmt.Errorf("decoding specs patch[%d] operation[%d] path: %w", i, j, err)
 			}
 			if path == "/snp" || strings.HasPrefix(path, "/snp/") ||
+				path == "/snpTurin" || strings.HasPrefix(path, "/snpTurin/") ||
 				path == "/tdx" || strings.HasPrefix(path, "/tdx/") {
 				applyToCollection = true
 				break
@@ -202,6 +238,12 @@ func (r *ReferenceValues) Patch(patches ReferenceValuePatches) error {
 		for j := range r.SNP {
 			if err := applyPatch(&r.SNP[j], patch); err != nil {
 				return fmt.Errorf("applying patch[%d] to SNP reference values: %w", i, err)
+			}
+		}
+
+		for j := range r.SNPTurin {
+			if err := applyPatch(&r.SNPTurin[j], patch); err != nil {
+				return fmt.Errorf("applying patch[%d] to SNP Turin reference values: %w", i, err)
 			}
 		}
 
