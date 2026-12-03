@@ -51,6 +51,7 @@ jobs:
           - imagestore
           - ipsec
           - kds-pcs-downtime
+          - manifest-compatibility
           - memdump
           - multi-runtime-class
           - multiple-cpus

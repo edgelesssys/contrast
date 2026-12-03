@@ -83,6 +83,7 @@ buildGoModule {
     "e2e/imagestore"
     "e2e/ipsec"
     "e2e/kds-pcs-downtime"
+    "e2e/manifest-compatibility"
     "e2e/memdump"
     "e2e/multi-runtime-class"
     "e2e/multiple-cpus"
