@@ -22,7 +22,7 @@
       inputs.nixpkgs.follows = "nixpkgs";
     };
     crate2nix = {
-      url = "github:edgelesssys/crate2nix/3597241ae1fb786945725ef72a6b439da717793a";
+      url = "github:nix-community/crate2nix";
       inputs.nixpkgs.follows = "nixpkgs";
     };
     bombon = {
