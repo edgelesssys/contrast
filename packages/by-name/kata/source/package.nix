@@ -195,6 +195,10 @@ rec {
       # Observed on Turin hosts, where ~120MiB of AF_VSOCK slab piled up within 10s.
       # TODO(charludo): upstream.
       ./0026-runtime-back-off-between-failed-agent-dials.patch
+
+      # Adds support for the stringData field in k8s secrets, which is lacking upstream.
+      # TODO(burgerdev): DROP with upgrade to Kata 4.5.0 (fixes https://github.com/kata-containers/kata-containers/issues/14620).
+      ./0027-genpolicy-add-support-for-Secret.stringData.patch
     ];
 
     # The rules.rego unit tests only run on linux, since open-policy-agent fails to build on darwin.

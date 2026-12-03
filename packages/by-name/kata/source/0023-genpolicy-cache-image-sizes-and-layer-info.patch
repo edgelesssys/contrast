@@ -4,13 +4,13 @@ Date: Mon, 8 Jun 2026 12:49:03 +0200
 Subject: [PATCH] genpolicy: cache image sizes and layer info
 
 ---
- src/tools/genpolicy/src/layers_cache.rs       | 30 ++++++---
+ src/tools/genpolicy/src/layers_cache.rs       | 33 +++++++---
  src/tools/genpolicy/src/registry.rs           | 53 ++++++++++++---
  .../genpolicy/src/registry_containerd.rs      | 65 ++++++++++++++-----
- 3 files changed, 113 insertions(+), 35 deletions(-)
+ 3 files changed, 115 insertions(+), 36 deletions(-)
 
 diff --git a/src/tools/genpolicy/src/layers_cache.rs b/src/tools/genpolicy/src/layers_cache.rs
-index 4a2e7e975a97b2a524d94de5778d84d55acbb184..82f4400c294539fcc2a91223cfa27f63fbb33777 100644
+index 4a2e7e975a97b2a524d94de5778d84d55acbb184..808420a034751aba0b2b4aae7cddedf8459a7424 100644
 --- a/src/tools/genpolicy/src/layers_cache.rs
 +++ b/src/tools/genpolicy/src/layers_cache.rs
 @@ -3,7 +3,7 @@
@@ -75,6 +75,22 @@ index 4a2e7e975a97b2a524d94de5778d84d55acbb184..82f4400c294539fcc2a91223cfa27f63
      }
  
      pub fn persist(&self) {
+@@ -137,13 +151,14 @@ mod tests {
+             diff_id: DIFF_ID.to_string(),
+             passwd: "root:x:0:0:root:/root:/bin/sh".to_string(),
+             group: "root:x:0:".to_string(),
++            uncompressed_size: 123,
+         });
+ 
+         cache.persist();
+ 
+         let json: serde_json::Value =
+             serde_json::from_str(&fs::read_to_string(&cache_path).unwrap()).unwrap();
+-        assert_eq!(json[0].as_object().unwrap().len(), 3);
++        assert_eq!(json[0].as_object().unwrap().len(), 4);
+         assert!(json[0].get("unknown").is_none());
+ 
+         let reloaded = ImageLayersCache::new(&filename);
 diff --git a/src/tools/genpolicy/src/registry.rs b/src/tools/genpolicy/src/registry.rs
 index 2c0fbc5dd3e4d7be6d2bd4a1082362c3b212b81f..88d933be2f31897e7112c87eee080a11e18d9b74 100644
 --- a/src/tools/genpolicy/src/registry.rs
