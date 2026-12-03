@@ -88,6 +88,9 @@ type ContrastTest struct {
 	// Used by the kds-pcs-downtime test.
 	DoNotUseCollateralProxy bool
 
+	// ManifestCompatibilityMode passes --manifest-compatibility-mode to contrast generate.
+	ManifestCompatibilityMode bool
+
 	// outputs of contrast subcommands
 	meshCACertPEM []byte
 	rootCACertPEM []byte
@@ -236,6 +239,9 @@ func (ct *ContrastTest) RunGenerate(ctx context.Context, args ...string) error {
 	}
 	if !ct.DoNotUseCollateralProxy {
 		args = append(args, "--collateral-proxy", kuberesource.CollateralProxyDefaultService)
+	}
+	if ct.ManifestCompatibilityMode {
+		args = append(args, "--manifest-compatibility-mode")
 	}
 	args = append(args, ct.WorkDir)
 
