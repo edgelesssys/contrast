@@ -163,10 +163,11 @@ func TestSetManifestHandler(t *testing.T) {
 			// The message must not carry the gRPC framing.
 			wantErrNotContains: "rpc error",
 		},
-		"replayed update": {
+		"replayed update after another transition": {
 			setup: []*apitypesv1.SetManifestRequest{
 				{Manifest: first, PreviousTransitionHash: initialTransition, Signature: sign(ownerKey, &history.Transition{ManifestHash: history.Digest(first)})},
 				{Manifest: second, PreviousTransitionHash: firstTransition[:], Signature: sign(ownerKey, &history.Transition{ManifestHash: history.Digest(second), PreviousTransitionHash: firstTransition})},
+				{Manifest: first, PreviousTransitionHash: secondTransition[:], Signature: sign(ownerKey, &history.Transition{ManifestHash: history.Digest(first), PreviousTransitionHash: secondTransition})},
 			},
 			req: &apitypesv1.SetManifestRequest{
 				Nonce:                  nonce,

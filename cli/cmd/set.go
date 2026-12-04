@@ -417,20 +417,55 @@ func setLoop(
 		}
 	}()
 
+	ctx, cancel := context.WithTimeout(ctx, 180*time.Second)
+	defer cancel()
+
+	if req.PreviousTransitionHash == nil {
+		fetch := retry.DoerFunc(func(ctx context.Context) error {
+			latest, err := getLatestTransitionGRPC(ctx, client)
+			if err != nil {
+				return err
+			}
+			req.PreviousTransitionHash = latest
+			return nil
+		})
+		if err := retry.NewIntervalRetrier(fetch, time.Second, grpcRetry.ServiceIsUnavailable).Do(ctx); err != nil {
+			return nil, fmt.Errorf("getting latest transition: %w", err)
+		}
+	}
+
 	doer := &setDoer{
 		client: client,
 		req:    req,
 	}
 
-	ctx, cancel := context.WithTimeout(ctx, 180*time.Second)
-	defer cancel()
-
+	// The request is identical in every attempt, meaning the Coordinator answers a repetition with the original response.
 	retrier := retry.NewIntervalRetrier(doer, time.Second, grpcRetry.ServiceIsUnavailable)
 	if err := retrier.Do(ctx); err != nil {
 		return nil, err
 	}
 
 	return doer.resp, nil
+}
+
+// getLatestTransitionGRPC returns the hash of the Coordinator's latest transition, or all zeroes if it has no manifest yet.
+func getLatestTransitionGRPC(ctx context.Context, client userapi.UserAPIClient) ([]byte, error) {
+	resp, err := client.GetManifests(ctx, &userapi.GetManifestsRequest{})
+	if err != nil {
+		if s, ok := status.FromError(err); ok && s.Code() == codes.FailedPrecondition && s.Message() == userapi.ErrNoManifest.Error() {
+			return make([]byte, history.HashSize), nil
+		}
+		return nil, err
+	}
+	if latest := resp.GetLatestTransition().GetTransitionHash(); len(latest) == history.HashSize {
+		return latest, nil
+	}
+	if len(resp.GetManifests()) == 0 {
+		return nil, errors.New("coordinator reported neither its latest transition nor any manifests")
+	}
+	transitions := history.BuildTransitionChain(resp.GetManifests())
+	latest := transitions[len(transitions)-1].Digest()
+	return latest[:], nil
 }
 
 // httpSetRequest holds the inputs of setManifestHTTP.
@@ -489,7 +524,7 @@ func setManifestHTTP(ctx context.Context, out io.Writer, req *httpSetRequest, lo
 			return fmt.Errorf("setting a manifest isn't implemented for API version %q", version)
 		}
 	})
-	// Only retry if the Coordinator couldn't be reached. Otherwise, the request may have been sent, and it isn't idempotent.
+	// Retrying is safe even if the manifest was set already, because the Coordinator answers repetitions idempotently.
 	if err := retry.NewIntervalRetrier(set, time.Second, isDialError).Do(ctx); err != nil {
 		return nil, err
 	}
@@ -530,7 +565,7 @@ func mayAutoSign(req *httpSetRequest) bool {
 	return slices.Contains(req.workloadOwnerPubKeys, manifest.MarshalWorkloadOwnerPubKey(&req.workloadOwnerKey.PublicKey))
 }
 
-// isDialError reports whether err occurred while connecting, in which case no request was sent.
+// isDialError reports whether err occurred while connecting.
 func isDialError(err error) bool {
 	var opErr *net.OpError
 	return errors.As(err, &opErr) && opErr.Op == "dial"
