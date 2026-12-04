@@ -50,8 +50,6 @@ func TestSetManifest(t *testing.T) {
 		tamper      func(*apitypesv1.SetManifestResponse)
 		apiErr      *apitypes.APIError
 		validateErr error
-		// validateErrFrom is the validation from which on validateErr is returned, see [stubValidator].
-		validateErrFrom int
 
 		wantErr         string
 		wantErrIs       error
@@ -86,31 +84,10 @@ func TestSetManifest(t *testing.T) {
 			wantUnvalidated: true,
 		},
 		"failed validation": {
-			req:             &apitypesv1.SetManifestRequest{Nonce: nonce, Manifest: testManifest, PreviousTransitionHash: previousTransition[:]},
-			history:         [][]byte{previousManifest},
-			validateErr:     assert.AnError,
-			validateErrFrom: 2,
-			wantErr:         assert.AnError.Error(),
-		},
-		"coordinator fails validation before the initial manifest": {
-			req:           &apitypesv1.SetManifestRequest{Nonce: nonce, Manifest: testManifest, PreviousTransitionHash: initialTransition},
-			validateErr:   assert.AnError,
-			wantErr:       "checking the Coordinator before setting the manifest",
-			wantNoRequest: true,
-		},
-		"active coordinator fails validation before the initial manifest": {
-			req:           &apitypesv1.SetManifestRequest{Nonce: nonce, Manifest: testManifest, PreviousTransitionHash: initialTransition},
-			history:       [][]byte{previousManifest},
-			validateErr:   assert.AnError,
-			wantErr:       "checking the Coordinator before setting the manifest",
-			wantNoRequest: true,
-		},
-		"coordinator fails validation before an update": {
-			req:           &apitypesv1.SetManifestRequest{Nonce: nonce, Manifest: testManifest, PreviousTransitionHash: previousTransition[:]},
-			history:       [][]byte{previousManifest},
-			validateErr:   assert.AnError,
-			wantErr:       "checking the Coordinator before setting the manifest",
-			wantNoRequest: true,
+			req:         &apitypesv1.SetManifestRequest{Nonce: nonce, Manifest: testManifest, PreviousTransitionHash: previousTransition[:]},
+			history:     [][]byte{previousManifest},
+			validateErr: assert.AnError,
+			wantErr:     assert.AnError.Error(),
 		},
 		"coordinator rejects the request": {
 			req: &apitypesv1.SetManifestRequest{Nonce: nonce, Manifest: testManifest, PreviousTransitionHash: initialTransition},
@@ -150,18 +127,10 @@ func TestSetManifest(t *testing.T) {
 			req:        &apitypesv1.SetManifestRequest{Nonce: nonce, Manifest: testManifest, PreviousTransitionHash: initialTransition},
 			negotiated: &apitypes.CapabilitiesResponse{APIVersions: []string{Version}},
 		},
-		"negotiated with forged capabilities before an update": {
-			req:           &apitypesv1.SetManifestRequest{Nonce: nonce, Manifest: testManifest, PreviousTransitionHash: previousTransition[:]},
-			history:       [][]byte{previousManifest},
-			negotiated:    &apitypes.CapabilitiesResponse{APIVersions: []string{"v0"}},
-			wantErrIs:     apiversion.ErrDowngrade,
-			wantNoRequest: true,
-		},
-		"negotiated with forged capabilities before the initial manifest": {
-			req:           &apitypesv1.SetManifestRequest{Nonce: nonce, Manifest: testManifest, PreviousTransitionHash: initialTransition},
-			negotiated:    &apitypes.CapabilitiesResponse{APIVersions: []string{"v0"}},
-			wantErrIs:     apiversion.ErrDowngrade,
-			wantNoRequest: true,
+		"negotiated with forged capabilities": {
+			req:        &apitypesv1.SetManifestRequest{Nonce: nonce, Manifest: testManifest, PreviousTransitionHash: initialTransition},
+			negotiated: &apitypes.CapabilitiesResponse{APIVersions: []string{"v0"}},
+			wantErrIs:  apiversion.ErrDowngrade,
 		},
 		"response without capabilities digest": {
 			req:             &apitypesv1.SetManifestRequest{Nonce: nonce, Manifest: testManifest, PreviousTransitionHash: initialTransition},
@@ -203,7 +172,7 @@ func TestSetManifest(t *testing.T) {
 			srv := httptest.NewServer(coordinator)
 			t.Cleanup(srv.Close)
 
-			validator := &stubValidator{err: tc.validateErr, errFrom: tc.validateErrFrom}
+			validator := &stubValidator{err: tc.validateErr}
 			api := New(Config{
 				HTTP: &httpapi.Client{HTTPClient: srv.Client(), BaseURL: srv.URL},
 				Validator: func(m *manifest.Manifest) (validators.Validator, error) {
@@ -219,11 +188,8 @@ func TestSetManifest(t *testing.T) {
 
 			result, err := api.SetManifest(t.Context(), tc.req)
 			assert.Equal(tc.wantNoRequest, coordinator.gotRequest == nil, "request sent")
-			// The Coordinator is validated against the manifest before the request is sent.
-			var wantPreChecks int
-			if !tc.wantNoRequest {
-				wantPreChecks = 1
-			}
+			// Setting a manifest is a single request, so the Coordinator mustn't be attested separately.
+			assert.Zero(coordinator.attestations, "attestations")
 			if tc.wantErr != "" || tc.wantErrIs != nil {
 				require.Error(err)
 				assert.ErrorContains(err, tc.wantErr)
@@ -237,9 +203,9 @@ func TestSetManifest(t *testing.T) {
 				}
 				assert.Nil(result)
 				if !tc.wantNoRequest {
-					wantValidations := wantPreChecks
-					if !tc.wantUnvalidated {
-						wantValidations++
+					wantValidations := 1
+					if tc.wantUnvalidated {
+						wantValidations = 0
 					}
 					assert.Equal(wantValidations, validator.calls, "validations")
 				}
@@ -261,18 +227,7 @@ func TestSetManifest(t *testing.T) {
 			wantReportData, err := apitypesv1.ConstructSetManifestReportData(tc.req.Nonce, wantTransition[:], coordinator.sentResponse)
 			require.NoError(err)
 			assert.Equal(wantReportData[:], validator.gotReportData)
-			assert.Equal(wantPreChecks+1, validator.calls, "validations")
-
-			// The check before the request validates the attestation the Coordinator sent for it.
-			var previousTransitionDigest []byte
-			if len(tc.history) != 0 {
-				previousTransitions := history.BuildTransitionChain(tc.history)
-				digest := previousTransitions[len(previousTransitions)-1].Digest()
-				previousTransitionDigest = digest[:]
-			}
-			wantPreCheckReportData, err := apitypesv1.ConstructAttestationReportData(coordinator.gotAttestationNonce, previousTransitionDigest, coordinator.sentAttestation)
-			require.NoError(err)
-			assert.Equal(wantPreCheckReportData[:], validator.allReportData[0])
+			assert.Equal(1, validator.calls, "validations")
 		})
 	}
 }
@@ -280,16 +235,16 @@ func TestSetManifest(t *testing.T) {
 // fakeManifestCoordinator serves the manifest endpoint by appending the requested manifest to its history.
 //
 // Its attestation endpoint reports it as uninitialized if the history is empty, and as active with that history otherwise.
+// It counts the attestations it serves, which a client setting a manifest doesn't need.
 type fakeManifestCoordinator struct {
 	history       [][]byte
 	seedSharesDoc []byte
 	tamper        func(*apitypesv1.SetManifestResponse)
 	apiErr        *apitypes.APIError
 
-	gotAttestationNonce []byte
-	sentAttestation     *apitypesv1.AttestationResponse
-	gotRequest          *apitypesv1.SetManifestRequest
-	sentResponse        *apitypesv1.SetManifestResponse
+	attestations int
+	gotRequest   *apitypesv1.SetManifestRequest
+	sentResponse *apitypesv1.SetManifestResponse
 }
 
 func (f *fakeManifestCoordinator) ServeHTTP(w http.ResponseWriter, r *http.Request) {
@@ -299,7 +254,7 @@ func (f *fakeManifestCoordinator) ServeHTTP(w http.ResponseWriter, r *http.Reque
 			w.WriteHeader(http.StatusBadRequest)
 			return
 		}
-		f.gotAttestationNonce = req.Nonce
+		f.attestations++
 		resp := &apitypesv1.AttestationResponse{
 			Status:             apitypesv1.StatusUninitialized,
 			AttestationType:    asn1.ObjectIdentifier{1, 2, 3},
@@ -316,7 +271,6 @@ func (f *fakeManifestCoordinator) ServeHTTP(w http.ResponseWriter, r *http.Reque
 			}
 			resp.LatestTransitionSignature = []byte("signature")
 		}
-		f.sentAttestation = resp
 		if err := json.NewEncoder(w).Encode(resp); err != nil {
 			panic(err)
 		}

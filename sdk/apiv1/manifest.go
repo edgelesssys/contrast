@@ -8,7 +8,6 @@ package apiv1
 import (
 	"bytes"
 	"context"
-	"crypto/rand"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -34,8 +33,7 @@ type SetManifestResult struct {
 //
 // The nonce of the request must be 32 random bytes, which should come from a CSPRNG.
 // The Coordinator attests its response under that nonce, and SetManifest validates it against the reference values
-// of the manifest being set. Before sending the request, it also validates the Coordinator's attestation against these
-// reference values, so that a Coordinator that doesn't match the manifest is rejected before a manifest is set.
+// of the manifest being set.
 // If it returns nil, the caller can rely on the returned MeshCA issuing certificates according to the manifest.
 // Errors that occur after the Coordinator accepted the request don't undo the update.
 //
@@ -69,15 +67,6 @@ func (a *API) SetManifest(ctx context.Context, req *apitypesv1.SetManifestReques
 	if err := apiversion.EnforceMinimum(Version, m.MinimumAPIVersion); err != nil {
 		return nil, fmt.Errorf("refusing to set manifest: %w", err)
 	}
-	// The response is validated, too, but only after the Coordinator committed the manifest, which can't be undone.
-	// Checking up front prevents operational errors, like setting a manifest whose reference values don't match the
-	// Coordinator, before anything is committed, like the aTLS handshake of the gRPC API does.
-	// This check can't be relied on for security: nothing guarantees that it and the request reach the same Coordinator,
-	// so an active attacker can direct the check to one Coordinator and the request to another.
-	// Only the validation of the response can be relied on.
-	if err := a.checkCoordinator(ctx, &m); err != nil {
-		return nil, fmt.Errorf("checking the Coordinator before setting the manifest: %w", err)
-	}
 
 	body, err := a.cfg.HTTP.DoJSON(ctx, apitypesv1.SetManifestMethod, apitypesv1.ManifestPath, req)
 	if err != nil {
@@ -88,48 +77,6 @@ func (a *API) SetManifest(ctx context.Context, req *apitypesv1.SetManifestReques
 		return nil, fmt.Errorf("unmarshalling response: %w", err)
 	}
 	return a.validateSetManifestResponse(ctx, req, &m, &resp)
-}
-
-// checkCoordinator validates the attestation of the Coordinator against the reference values of m, the manifest
-// about to be set.
-func (a *API) checkCoordinator(ctx context.Context, m *manifest.Manifest) error {
-	nonce := make([]byte, apitypesv1.NonceSize)
-	if _, err := rand.Read(nonce); err != nil {
-		return fmt.Errorf("generating nonce: %w", err)
-	}
-	attestation, err := a.GetAttestation(ctx, nonce)
-	if err != nil {
-		return fmt.Errorf("getting attestation: %w", err)
-	}
-	var resp apitypesv1.AttestationResponse
-	if err := json.Unmarshal(attestation, &resp); err != nil {
-		return fmt.Errorf("unmarshalling attestation document: %w", err)
-	}
-	if len(resp.CapabilitiesDigest) == 0 {
-		return errors.New("attestation doesn't include a capabilities digest")
-	}
-	var transitionDigest []byte
-	if resp.Status == apitypesv1.StatusActive {
-		if len(resp.Manifests) == 0 {
-			return errors.New("coordinator state does not include manifests")
-		}
-		transitions := history.BuildTransitionChain(resp.Manifests)
-		latest := transitions[len(transitions)-1].Digest()
-		transitionDigest = latest[:]
-	}
-
-	validator, err := a.cfg.Validator(m)
-	if err != nil {
-		return fmt.Errorf("getting validators: %w", err)
-	}
-	reportData, err := apitypesv1.ConstructAttestationReportData(nonce, transitionDigest, &resp)
-	if err != nil {
-		return fmt.Errorf("constructing report data: %w", err)
-	}
-	if err := validator.Validate(ctx, resp.AttestationType, resp.RawAttestationDoc, reportData[:]); err != nil {
-		return fmt.Errorf("validation failed: %w", err)
-	}
-	return a.checkNegotiatedCapabilities(resp.CapabilitiesDigest)
 }
 
 // validateSetManifestResponse validates that resp attests the manifest m of req being set at a genuine Coordinator.
@@ -166,7 +113,7 @@ func (a *API) validateSetManifestResponse(ctx context.Context, req *apitypesv1.S
 		return nil, fmt.Errorf("checking policies against manifest history: %w", err)
 	}
 
-	// The capabilities digest is authenticated now, so it tells whether the negotiation can be trusted.
+	// Setting a manifest doesn't require a preceding attestation, so this is where a downgraded negotiation surfaces.
 	if err := a.checkNegotiatedCapabilities(resp.CapabilitiesDigest); err != nil {
 		return nil, err
 	}
