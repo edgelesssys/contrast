@@ -12,32 +12,21 @@ on:
     paths:
       - ".github/workflows/update_bm_tcb_specs.yml"
   schedule:
-    - cron: "0 1 * * *" # 1 AM every day
+    - cron: "0 5 * * *" # 5 AM every day
   workflow_dispatch:
 
 jobs:
   update-bm-specs:
-    name: "Update bm tcb specs ${{ matrix.platform.name }}"
-    runs-on: ${{ matrix.platform.runner }}
-    outputs:
-      snp: ${{ steps.report.outputs.Metal-QEMU-SNP }}
-      tdx: ${{ steps.report.outputs.Metal-QEMU-TDX }}
-      snp-gpu: ${{ steps.report.outputs.Metal-QEMU-SNP-GPU }}
-      snp-dev: ${{ steps.report.outputs.Metal-QEMU-SNP-DEV }}
-      tdx-gpu: ${{ steps.report.outputs.Metal-QEMU-TDX-GPU }}
+    name: ${{ matrix.runner }}
+    runs-on: ${{ matrix.runner }}
     strategy:
       matrix:
-        platform:
-          - name: Metal-QEMU-SNP
-            runner: SNP
-          - name: Metal-QEMU-TDX
-            runner: TDX
-          - name: Metal-QEMU-SNP-GPU
-            runner: SNP-GPU
-          - name: Metal-QEMU-SNP-DEV
-            runner: DEV
-          - name: Metal-QEMU-TDX-GPU
-            runner: TDX-GPU
+        runner:
+          - palutena
+          - olimar
+          - discovery
+          - hetzner-ax162-snp
+          - em-turin
       fail-fast: false
     permissions:
       contents: read
@@ -63,10 +52,6 @@ jobs:
           if [[ -f "$nodeinstallerConfig" ]]; then
             kubectl apply -f "$nodeinstallerConfig"
           fi
-      - name: Report success
-        id: report
-        run: |
-          echo "${{ matrix.platform.name }}=success" >> "$GITHUB_OUTPUT"
 
   notify-teams:
     name: "Notify teams channel of failure"
@@ -75,6 +60,7 @@ jobs:
     if: failure() && github.event_name == 'schedule' && github.run_attempt == 1
     permissions:
       contents: read
+      actions: read
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -82,22 +68,21 @@ jobs:
       - name: Get JSON output
         id: get-json
         env:
-          SNP: ${{ needs.update-bm-specs.outputs.snp }}
-          TDX: ${{ needs.update-bm-specs.outputs.tdx }}
-          SNP_GPU: ${{ needs.update-bm-specs.outputs.snp-gpu }}
-          SNP_DEV: ${{ needs.update-bm-specs.outputs.snp-dev }}
-          TDX_GPU: ${{ needs.update-bm-specs.outputs.tdx-gpu }}
+          GH_TOKEN: ${{ github.token }}
         run: |
-          platforms=()
-          [[ "${SNP}" == "success" ]] && platforms+=("Metal-QEMU-SNP")
-          [[ "${TDX}" == "success" ]] && platforms+=("Metal-QEMU-TDX")
-          [[ "${SNP_GPU}" == "success" ]] && platforms+=("Metal-QEMU-SNP-GPU")
-          [[ "${DEV}" == "success" ]] && platforms+=("Metal-QEMU-SNP-DEV")
-          [[ "${TDX_GPU}" == "success" ]] && platforms+=("Metal-QEMU-TDX-GPU")
-          echo "json=[{\"title\": \"Platforms\", \"value\": \"${platforms[*]}\"}]" >> "$GITHUB_OUTPUT"
+          failed=$(gh api --paginate \
+            "repos/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}/jobs?per_page=100" \
+            --jq '.jobs[]' \
+            | jq -s 'map(select(.conclusion == "failure" or .conclusion == "timed_out" or .conclusion == "cancelled"))
+              | map({title: .name, value: .conclusion})')
+          if [[ "$(jq 'length' <<<"${failed}")" -eq 0 ]]; then
+            echo "No failures detected, nothing to notify."
+            exit 0
+          fi
+          echo "json=$(jq -c . <<<"${failed}")" >> "$GITHUB_OUTPUT"
       - uses: ./.github/actions/post_to_teams
         with:
-          webhook: ${{ secrets.TEAMS_WEBHOOK }}
+          webhook: ${{ secrets.TEAMS_CI_WEBHOOK }}
           title: "${{ github.workflow }} failed"
           message: "workflow ${{ github.workflow }} failed"
           additionalFields: "${{ steps.get-json.outputs.json }}"

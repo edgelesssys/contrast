@@ -1,6 +1,8 @@
 name: bare metal maintenance
 
 on:
+  schedule:
+    - cron: "30 19 * * *" # 19:30 UTC, every day
   workflow_dispatch:
   push:
     branches:
@@ -13,8 +15,10 @@ on:
       - "packages/by-name/scripts/upgrade-gpu-operator/**"
 
 concurrency:
-  group: ${{ github.workflow }}
-  cancel-in-progress: true
+  # This is grouped with the nightly such that a longer cleanup run is not interleaved with nightly
+  # steps.
+  group: release-nightly
+  cancel-in-progress: false
 
 jobs:
   build-image:
@@ -28,32 +32,66 @@ jobs:
       packages: write
 
   maintenance:
-    name: "${{ matrix.platform.name }}"
+    name: ${{ matrix.platform.runner }}
     needs: build-image
     strategy:
       matrix:
         platform:
-          - name: Metal-QEMU-SNP
-            runner: SNP
+          - runner: palutena
             is-gpu: false
-          - name: Metal-QEMU-TDX
-            runner: TDX
+          - runner: olimar
             is-gpu: false
-          - name: Metal-QEMU-SNP-GPU
-            runner: SNP-GPU
+          - runner: discovery
             is-gpu: true
-          - name: Metal-QEMU-SNP-DEV
-            runner: DEV
+            update-gpu-operator: true
+          - runner: hetzner-ax162-snp
             is-gpu: false
-          - name: Metal-QEMU-TDX-GPU
-            runner: TDX-GPU
+          # em-turin is part of the Privatemode testing cluster, so we don't update its GPU operator.
+          - runner: em-turin
             is-gpu: true
       fail-fast: false
     uses: ./.github/workflows/bm_maintenance_platform.yml
     with:
-      platform-name: ${{ matrix.platform.name }}
       runner: ${{ matrix.platform.runner }}
       image: ${{ needs.build-image.outputs.image }}
       is-gpu: ${{ matrix.platform.is-gpu }}
+      update-gpu-operator: ${{ matrix.platform.update-gpu-operator || false }}
     permissions:
       contents: read
+
+  notify-teams:
+    name: Notify teams channel of failure
+    runs-on: ubuntu-24.04
+    needs: [build-image, maintenance]
+    if: always() && github.event_name == 'schedule' && github.run_attempt == 1
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # We can't get the outputs of the maintenance matrix from here with built-ins, so we use the
+      # API to fetch job status instead.
+      - name: Collect failed jobs
+        id: get-json
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          failed=$(gh api --paginate \
+            "repos/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}/jobs?per_page=100" \
+            --jq '.jobs[]' \
+            | jq -s 'map(select(.conclusion == "failure" or .conclusion == "timed_out" or .conclusion == "cancelled"))
+              | map({title: .name, value: .conclusion})')
+          if [[ "$(jq 'length' <<<"${failed}")" -eq 0 ]]; then
+            echo "No failures detected, nothing to notify."
+            exit 0
+          fi
+          echo "json=$(jq -c . <<<"${failed}")" >> "$GITHUB_OUTPUT"
+      - uses: ./.github/actions/post_to_teams
+        if: ${{ steps.get-json.outputs.json != '' }}
+        with:
+          webhook: ${{ secrets.TEAMS_CI_WEBHOOK }}
+          title: "${{ github.workflow }} failed"
+          message: "workflow ${{ github.workflow }} failed on ${{ github.ref_name }}"
+          additionalFields: "${{ steps.get-json.outputs.json }}"
