@@ -98,7 +98,7 @@ func TestSetManifest(t *testing.T) {
 			wantErr:       "checking the Coordinator before setting the manifest",
 			wantNoRequest: true,
 		},
-		"coordinator reporting another status fails validation before the initial manifest": {
+		"active coordinator fails validation before the initial manifest": {
 			req:           &apitypesv1.SetManifestRequest{Nonce: nonce, Manifest: testManifest, PreviousTransitionHash: initialTransition},
 			history:       [][]byte{previousManifest},
 			validateErr:   assert.AnError,

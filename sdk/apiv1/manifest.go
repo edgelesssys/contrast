@@ -34,8 +34,8 @@ type SetManifestResult struct {
 //
 // The nonce of the request must be 32 random bytes, which should come from a CSPRNG.
 // The Coordinator attests its response under that nonce, and SetManifest validates it against the reference values
-// of the manifest being set. Before sending the request, it also validates the Coordinator's attestation against these reference values,
-// so that a Coordinator that doesn't match the manifest is rejected before a manifest is set.
+// of the manifest being set. Before sending the request, it also validates the Coordinator's attestation against these
+// reference values, so that a Coordinator that doesn't match the manifest is rejected before a manifest is set.
 // If it returns nil, the caller can rely on the returned MeshCA issuing certificates according to the manifest.
 // Errors that occur after the Coordinator accepted the request don't undo the update.
 //
@@ -69,6 +69,12 @@ func (a *API) SetManifest(ctx context.Context, req *apitypesv1.SetManifestReques
 	if err := apiversion.EnforceMinimum(Version, m.MinimumAPIVersion); err != nil {
 		return nil, fmt.Errorf("refusing to set manifest: %w", err)
 	}
+	// The response is validated, too, but only after the Coordinator committed the manifest, which can't be undone.
+	// Checking up front prevents operational errors, like setting a manifest whose reference values don't match the
+	// Coordinator, before anything is committed, like the aTLS handshake of the gRPC API does.
+	// This check can't be relied on for security: nothing guarantees that it and the request reach the same Coordinator,
+	// so an active attacker can direct the check to one Coordinator and the request to another.
+	// Only the validation of the response can be relied on.
 	if err := a.checkCoordinator(ctx, &m); err != nil {
 		return nil, fmt.Errorf("checking the Coordinator before setting the manifest: %w", err)
 	}
@@ -95,8 +101,8 @@ func (a *API) checkCoordinator(ctx context.Context, m *manifest.Manifest) error 
 	if err != nil {
 		return fmt.Errorf("getting attestation: %w", err)
 	}
-	resp, err := apitypesv1.UnmarshalAttestationResponse(attestation)
-	if err != nil {
+	var resp apitypesv1.AttestationResponse
+	if err := json.Unmarshal(attestation, &resp); err != nil {
 		return fmt.Errorf("unmarshalling attestation document: %w", err)
 	}
 	if len(resp.CapabilitiesDigest) == 0 {
@@ -116,7 +122,7 @@ func (a *API) checkCoordinator(ctx context.Context, m *manifest.Manifest) error 
 	if err != nil {
 		return fmt.Errorf("getting validators: %w", err)
 	}
-	reportData, err := apitypesv1.ConstructAttestationReportData(nonce, transitionDigest, resp)
+	reportData, err := apitypesv1.ConstructAttestationReportData(nonce, transitionDigest, &resp)
 	if err != nil {
 		return fmt.Errorf("constructing report data: %w", err)
 	}
@@ -160,7 +166,7 @@ func (a *API) validateSetManifestResponse(ctx context.Context, req *apitypesv1.S
 		return nil, fmt.Errorf("checking policies against manifest history: %w", err)
 	}
 
-	// Setting a manifest doesn't require a preceding attestation, so this is where a downgraded negotiation surfaces.
+	// The capabilities digest is authenticated now, so it tells whether the negotiation can be trusted.
 	if err := a.checkNegotiatedCapabilities(resp.CapabilitiesDigest); err != nil {
 		return nil, err
 	}

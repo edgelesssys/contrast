@@ -29,6 +29,6 @@ func SignManifestTransition(key *ecdsa.PrivateKey, manifestBytes []byte, previou
 	default:
 		return nil, fmt.Errorf("invalid previous transition hash length: got %d, want %d", len(previousTransitionHash), history.HashSize)
 	}
-	digest := tr.OwnerSigningDigest()
+	digest := history.Digest(tr.OwnerSigningMessage())
 	return ecdsa.SignASN1(rand.Reader, key, digest[:])
 }
