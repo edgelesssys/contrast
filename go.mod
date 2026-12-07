@@ -23,7 +23,6 @@ require (
 	github.com/pelletier/go-toml/v2 v2.4.3
 	github.com/prometheus/client_golang v1.25.0
 	github.com/prometheus/common v0.73.1
-	github.com/regclient/regclient v0.11.7
 	github.com/spf13/afero v1.15.0
 	github.com/spf13/cobra v1.10.2
 	github.com/stretchr/testify v1.12.1
@@ -44,7 +43,10 @@ require (
 	k8s.io/utils v0.0.0-20261023123148-ca04ba58ecab
 )
 
-require github.com/pandatix/go-abnf v0.5.3 // indirect
+require (
+	github.com/klauspost/compress v1.20.3 // indirect
+	github.com/pandatix/go-abnf v0.5.3 // indirect
+)
 
 require (
 	filippo.io/bigmod v0.1.1-0.20260103110540-f8a47775ebe5 // indirect
