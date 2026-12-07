@@ -9,9 +9,9 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/distribution/reference"
 	"github.com/edgelesssys/contrast/internal/kuberesource"
 	"github.com/edgelesssys/contrast/internal/manifest"
-	"github.com/regclient/regclient/types/ref"
 
 	applycorev1 "k8s.io/client-go/applyconfigurations/core/v1"
 	applymetav1 "k8s.io/client-go/applyconfigurations/meta/v1"
@@ -51,18 +51,20 @@ func (v *VersionsMatch) Verify(toVerify any) error {
 				continue
 			}
 
-			r, err := ref.New(*container.Image)
+			named, err := reference.ParseNormalizedNamed(*container.Image)
 			if err != nil {
 				findings = errors.Join(findings, fmt.Errorf("could not parse image reference %q: %w", *container.Image, err))
 				continue
 			}
-			if r.Tag == "" {
+			named = reference.TagNameOnly(named)
+			tagged, ok := named.(reference.Tagged)
+			if !ok || tagged.Tag() == "" {
 				continue
 			}
 
-			if r.Tag != v.Version {
+			if tagged.Tag() != v.Version {
 				findings = errors.Join(findings, fmt.Errorf("version mismatch: you are attempting to use Contrast version %q with a %q resource of version %q",
-					v.Version, *container.Name, r.Tag))
+					v.Version, *container.Name, tagged.Tag()))
 			}
 		}
 		return meta, spec
