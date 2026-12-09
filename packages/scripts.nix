@@ -93,6 +93,8 @@
       # Notice: Order matters! Packages must be updated before their dependents.
       echo "Updating vendorHash of tdx-measure package" >&2
       nix-update --version=skip --flake legacyPackages.x86_64-linux.base.tdx-measure
+      echo "Updating vendorHash of tdxhost package" >&2
+      nix-update --version=skip --flake legacyPackages.x86_64-linux.base.tdxhost
       echo "Updating vendorHash of debugshell package" >&2
       nix-update --version=skip --flake legacyPackages.x86_64-linux.base.debugshell
       echo "Updating vendorHash of fifo package" >&2
