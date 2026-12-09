@@ -16,5 +16,6 @@ use (
 	./tools/kernelconfig
 	./tools/sev-snp-measure-go
 	./tools/tdx-measure
+	./tools/tdxhost
 // keep-sorted end
 )
