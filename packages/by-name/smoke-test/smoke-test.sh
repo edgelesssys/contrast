@@ -64,9 +64,8 @@ tdx_args() {
 }
 
 tdx_diagnostics() {
-  tdx=$(cat /sys/module/kvm_intel/parameters/tdx 2>/dev/null || echo "unknown")
-  echo "TDX support of kvm_intel: $tdx (expected Y)" >&2
-  echo "Make sure the TDX Quote Generation Service (QGS) is running and listening on vsock port $qgs_port (see --qgs-port)." >&2
+  echo "Running 'tdxhost ok' to check if TDX is initialized correctly:" >&2
+  tdxhost ok --qgs-port "$qgs_port" >&2 || true
 }
 
 vendor=$(grep -m1 '^vendor_id' /proc/cpuinfo | cut -d: -f2 | tr -d ' ' || true)

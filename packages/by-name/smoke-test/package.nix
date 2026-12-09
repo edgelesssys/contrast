@@ -8,6 +8,7 @@
   nixos,
   jq,
   snphost,
+  tdxhost,
   coreutils,
   gnugrep,
 
@@ -102,6 +103,7 @@ writeShellApplication {
     jq
     qemu-cc
     snphost
+    tdxhost
   ];
   runtimeEnv = {
     OVMF_SNP = ovmfSNP;
