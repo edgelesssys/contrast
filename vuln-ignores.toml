@@ -189,6 +189,27 @@ link = "https://osv.dev/vulnerability/RUSTSEC-2026-0592"
 reason = "Only Url::origin() and url::quirks::origin() are affected. Neither kata's own crates nor any crate that depends on url or reqwest (which re-exports Url) calls them. Waiting for kata update"
 drop_when = "once kata's Cargo.lock has url >= 2.5.9."
 
+[osv.RUSTSEC-2026-0649]
+package = "serde_json"
+title = "Deserializing RawValue from Map skips JSON validation"
+link = "https://osv.dev/vulnerability/RUSTSEC-2026-0649"
+reason = "genpolicy/runtime/agent don't deserialize RawValue"
+drop_when = "once kata's Cargo.lock has serde_json >= 1.0.157."
+
+[osv.RUSTSEC-2026-0650]
+package = "serde_json"
+title = "Parsing Value from untrusted input can overflow stack"
+link = "https://osv.dev/vulnerability/RUSTSEC-2026-0650"
+reason = "genpolicy/runtime/agent don't parse untrusted JSON input"
+drop_when = "once kata's Cargo.lock has serde_json >= 1.0.157."
+
+[osv.RUSTSEC-2026-0659]
+package = "serde_json"
+title = "Deserialization of bool in a map key can produce non-UTF-8 error message"
+link = "https://osv.dev/vulnerability/RUSTSEC-2026-0659"
+reason = "genpolicy/runtime/agent don't use bools as map keys"
+drop_when = "once kata's Cargo.lock has serde_json >= 1.0.156."
+
 [vulnix.libusb.CVE-2026-23679]
 title = "libusb < 1.0.30 NULL Pointer Dereference in parse_interface()"
 link = "https://nvd.nist.gov/vuln/detail/CVE-2026-23679"
