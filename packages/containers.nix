@@ -208,6 +208,7 @@
     copyToRoot = with pkgs; [
       busybox
       snphost
+      contrastPkgs.tdxhost
       contrastPkgs.smoke-test
     ];
     config = {
