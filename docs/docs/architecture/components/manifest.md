@@ -215,6 +215,8 @@ It's enforced during the launch of the confidential VM.
 
 The guest policy is configurable. `contrast generate` reads the policy from the manifest and uses it
 to compute the SNP ID block that's injected as a pod annotation during generate.
+Support for some guest policy configurations depends on the host kernel and firmware version.
+A mismatch usually manifests in a QEMU message like this in the Kata logs: `qemu-system-x86_64: sev_snp_launch_start: SNP_LAUNCH_START ret=-22`.
 
 :::warning
 
@@ -223,19 +225,81 @@ even if the deployment YAML itself hasn't changed.
 
 :::
 
-<!-- TODO(katexochen): Add more detailed description and recommendation for these fields.
-#### `ReferenceValues.snp.*.GuestPolicy.ABIMinor`
+The default policy shipped with Contrast leaves all fields except for [`SMT`](#snp-guest-policy-smt) at their default value (0 or `false`).
+
+#### `ReferenceValues.snp.*.GuestPolicy.ABIMinor` {#snp-guest-policy-abi-minor}
+
+The minimum SEV-SNP ABI minor version the guest requires from the firmware.
+Recommended: keep the default `0`, unless you depend on features of a newer ABI.
+
 #### `ReferenceValues.snp.*.GuestPolicy.ABIMajor` {#snp-guest-policy-abi-major}
+
+The minimum SEV-SNP ABI major version the guest requires from the firmware.
+Recommended: keep the default `0`, unless you depend on features of a newer ABI.
+
 #### `ReferenceValues.snp.*.GuestPolicy.SMT` {#snp-guest-policy-smt}
+
+Whether the guest may run on a platform with simultaneous multithreading (SMT) enabled.
+Recommended: keep the default `true`, as SMT is enabled on most cloud platforms and disabling it would reject them.
+Set it to `false` only if you control the hardware and have SMT disabled, to mitigate SMT-based side-channel attacks.
+
 #### `ReferenceValues.snp.*.GuestPolicy.MigrateMA` {#snp-guest-policy-migrate-ma}
+
+Whether the guest may be associated with a migration agent.
+
+:::danger
+
+According to the [SEV ABI Spec], section 4.1.1, migration agents are considered part of the TCB and need to be verified alongside the VM.
+Contrast doesn't support verification of migration agents, and thus can't ensure the integrity of a migrated VM.
+**Don't enable this feature.**
+
+:::
+
 #### `ReferenceValues.snp.*.GuestPolicy.Debug` {#snp-guest-policy-debug}
+
+Whether the guest may be launched in debug mode.
+
+:::danger
+
+The host can decrypt memory pages of VMs launched in debug mode.
+**Don't enable this feature.**
+
+:::
+
 #### `ReferenceValues.snp.*.GuestPolicy.SingleSocket` {#snp-guest-policy-single-socket}
+
+Whether the guest may only be activated on a single CPU socket.
+Recommended: keep the default `false`, unless your threat model requires restricting the guest to one socket
+(for example, to avoid the inter-socket interconnect).
+
 #### `ReferenceValues.snp.*.GuestPolicy.CXLAllowed` {#snp-guest-policy-cxl-allowed}
+
+Whether the platform may populate CXL with devices or memory.
+CXL memory isn't protected by SEV-SNP in the same way as DRAM, so this should usually stay `false`.
+
 #### `ReferenceValues.snp.*.GuestPolicy.MemAES256XTS` {#snp-guest-policy-mem-aes256xts}
+
+If `true`, AES-256-XTS is required for memory encryption.
+If `false`, the platform may use either AES-128-XEX or AES-256-XTS.
+Recommended: `true` if your target platform supports it (Genoa and later), otherwise `false`.
+
 #### `ReferenceValues.snp.*.GuestPolicy.RAPLDis` {#snp-guest-policy-rapl-dis}
-#### `ReferenceValues.snp.*.GuestPolicy.CipherTextHidingDRAM` {snp-guest-policy-ciphertext-hiding-dram}
+
+If `true`, the Running Average Power Limit (RAPL) interface must be disabled.
+RAPL exposes power measurements that have been used as a side channel.
+Recommended: `true` if your platform supports disabling RAPL, see also [`PlatformInfo.RAPLDisabled`](#snp-platform-info-rapl-disabled).
+
+#### `ReferenceValues.snp.*.GuestPolicy.CipherTextHidingDRAM` {#snp-guest-policy-ciphertext-hiding-dram}
+
+If `true`, ciphertext hiding must be enabled.
+Ciphertext hiding prevents the host from reading the ciphertext of guest memory pages, which defends against ciphertext side-channel attacks.
+Recommended: `true` if your platform supports it, see also [`PlatformInfo.CiphertextHidingDRAMEnabled`](#snp-platform-info-ciphertext-hiding-dram-enabled).
+
 #### `ReferenceValues.snp.*.GuestPolicy.PageSwapDisable` {#snp-guest-policy-page-swap-disable}
--->
+
+If `true`, the guest can't use the `SNP_PAGE_MOVE`, `SNP_SWAP_OUT` and `SNP_SWAP_IN` commands, which let the hypervisor move guest pages.
+Disabling these commands defends against some side-channel attacks.
+Recommended: `true` if firmware and host kernel support it, and the host KVM doesn't move pages (which is true for the upstream Linux kernel).
 
 ### `ReferenceValues.snp.*.PlatformInfo` {#snp-platform-info}
 
@@ -243,15 +307,55 @@ The `PLATFORM_INFO` structure according to Table 24 in the [SEV ABI Spec].
 
 This has some overlap with the [`GuestPolicy`](#snp-guest-policy), but is checked as part of the attestation report.
 
-<!-- TODO(katexochen): Add more detailed description and recommendation for these fields.
+Unless stated otherwise, the `PlatformInfo` fields are booleans and default to `false`.
+
 #### `ReferenceValues.snp.*.PlatformInfo.SMTEnabled` {#snp-platform-info-smt-enabled}
+
+Whether the platform may have SMT enabled.
+Contrast enables this by default, see [`GuestPolicy.SMT`](#snp-guest-policy-smt) for details.
+
 #### `ReferenceValues.snp.*.PlatformInfo.TSMEEnabled` {#snp-platform-info-tsme-enabled}
+
+Whether the platform may have transparent secure memory encryption (TSME) enabled.
+TSME encrypts all of DRAM with a platform key, in addition to the per-guest keys of SEV-SNP.
+It doesn't weaken the guest's protection, so you may set `true` to accept platforms with TSME.
+
+<!-- TODO(burgerdev): it's likely a bug in go-sev-guest that this needs to be allowed. -->
+
 #### `ReferenceValues.snp.*.PlatformInfo.ECCEnabled` {#snp-platform-info-ecc-enabled}
+
+If `true`, the platform must use ECC memory.
+Recommended: `true` if you want to use ECC memory and your platform supports it.
+
 #### `ReferenceValues.snp.*.PlatformInfo.RAPLDisabled` {#snp-platform-info-rapl-disabled}
+
+If `true`, the platform must have RAPL disabled.
+See [`GuestPolicy.RAPLDis`](#snp-guest-policy-rapl-dis) for details.
+
 #### `ReferenceValues.snp.*.PlatformInfo.CiphertextHidingDRAMEnabled` {#snp-platform-info-ciphertext-hiding-dram-enabled}
+
+If `true`, the platform must have ciphertext hiding enabled.
+See [`GuestPolicy.CipherTextHidingDRAM`](#snp-guest-policy-ciphertext-hiding-dram) for details.
+
 #### `ReferenceValues.snp.*.PlatformInfo.AliasCheckComplete` {#snp-platform-info-alias-check-complete}
+
+If `true`, the platform must have completed the memory alias check since the last reset, and found no aliased addresses.
+This is a mitigation for [BadRAM](https://badram.eu/), see [AMD-SB-3015](https://www.amd.com/en/resources/product-security/bulletin/amd-sb-3015.html#mitigation).
+Recommended: `true` if your platform's firmware supports it.
+
+#### `ReferenceValues.snp.*.PlatformInfo.IOMMUWriteSafe` {#snp-platform-info-iommu-write-safe}
+
+If `true`, the platform must have the hardware fix for [CVE-2023-20585](https://nvd.nist.gov/vuln/detail/cve-2023-20585).
+Platforms without the fix must set [`MinimumMitigationVector`](#snp-minimum-mitigation-vector) to a value that includes the mitigation bit for CVE-2023-20585.
+The shipped reference values don't set this field, so the default verification doesn't check this mitigation.
+See [AMD-SB-3016](https://www.amd.com/en/resources/product-security/bulletin/AMD-SB-3016.html) for details.
+Recommended: `true` if your hardware has the fix (Turin and later).
+
 #### `ReferenceValues.snp.*.PlatformInfo.TIOEnabled` {#snp-platform-info-tio-enabled}
--->
+
+Whether the platform may have SEV-TIO enabled.
+SEV-TIO lets guests share trusted device interfaces, which extends the trust boundary to devices.
+Recommended: keep `false`.
 
 ### `ReferenceValues.snp.*.MinimumMitigationVector` {#snp-minimum-mitigation-vector}
 
