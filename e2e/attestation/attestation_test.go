@@ -169,7 +169,9 @@ func TestAttestation(t *testing.T) {
 				patchTDXReferenceValues: func(refVal *manifest.TDXReferenceValues) {
 					refVal.MinTCBEvaluationDataNumber = 9000
 				},
-				wantErr: "404 Not Found",
+				// The quote carries collateral, so the TCB info is not requested from PCS (which would respond
+				// with 404 Not Found), and the provided TCB info is too old.
+				wantErr: "TCB info has an outdated TcbEvaluationDataNumber",
 			},
 		} {
 			t.Run(name, func(t *testing.T) {
