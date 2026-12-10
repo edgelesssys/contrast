@@ -103,7 +103,9 @@ func TestCoordinator(t *testing.T) {
 
 		require.NoError(ct.RunSet(ctx, "--atomic"))
 
-		// Second set manifest does not have the correct latest transition hash.
+		// A non-atomic set moves the latest transition on, so the next atomic set, which still
+		// expects the transition hash from verify, is stale and not a repeat of the previous one.
+		require.NoError(ct.RunSet(ctx))
 		require.ErrorContains(ct.RunSet(ctx, "--atomic"), "does not match latest state")
 
 		// Normal set manifest should still work.
