@@ -621,14 +621,15 @@ func TestRecovery(t *testing.T) {
 	var seed [32]byte
 	var salt [32]byte
 	testCases := []struct {
-		name        string
-		seed        *[]byte
-		salt        *[]byte
-		force       bool
-		peers       []string
-		peersErr    error
-		wantCode    codes.Code
-		wantMessage string
+		name         string
+		seed         *[]byte
+		salt         *[]byte
+		force        bool
+		unauthorized bool
+		peers        []string
+		peersErr     error
+		wantCode     codes.Code
+		wantMessage  string
 	}{
 		{
 			name:        "empty seed",
@@ -665,6 +666,12 @@ func TestRecovery(t *testing.T) {
 			peersErr:    assert.AnError,
 			wantCode:    codes.Internal,
 			wantMessage: assert.AnError.Error(),
+		},
+		{
+			name:         "unauthorized with peers available",
+			unauthorized: true,
+			peers:        []string{"192.0.2.2"},
+			wantCode:     codes.PermissionDenied,
 		},
 		{
 			name:     "peer available but forced",
@@ -729,7 +736,11 @@ func TestRecovery(t *testing.T) {
 			a.guard = stateguard.New(hist, prometheus.NewRegistry(), slog.Default())
 			_, err = a.GetManifests(t.Context(), nil)
 			require.ErrorContains(err, ErrNeedsRecovery.Error())
-			_, err = a.Recover(rpcContext(t.Context(), seedShareOwnerKey), recoverReq)
+			var callerKey crypto.PrivateKey = seedShareOwnerKey
+			if tc.unauthorized {
+				callerKey = testkeys.ECDSA(t)
+			}
+			_, err = a.Recover(rpcContext(t.Context(), callerKey), recoverReq)
 			require.Equal(tc.wantCode, status.Code(err), "actual error: %v", err)
 			if tc.wantMessage != "" {
 				require.ErrorContains(err, tc.wantMessage)
@@ -808,7 +819,7 @@ func TestRecoveryFlow(t *testing.T) {
 }
 
 // TestMinimumAPIVersionPin verifies that the gRPC API can't set a manifest pinning a minimum API
-// version, and that such a manifest locks out the gRPC API, except for recovery.
+// version, and that such a manifest locks out the gRPC API, including recovery.
 func TestMinimumAPIVersionPin(t *testing.T) {
 	require := require.New(t)
 
@@ -851,17 +862,76 @@ func TestMinimumAPIVersionPin(t *testing.T) {
 	_, err = a.GetManifests(t.Context(), &userapi.GetManifestsRequest{})
 	requireTooOld(err)
 
-	// Recovery is exempt, as the HTTP API doesn't offer it yet.
+	// Recovery is locked out as well, but possible with an API version the pin admits.
 	seedShareOwnerKey := testkeys.RSA(t)
 	seed, err := manifest.DecryptSeedShare(seedShareOwnerKey, resp.GetSeedSharesDoc().GetSeedShares()[0])
 	require.NoError(err)
 	a.guard = stateguard.New(hist, prometheus.NewRegistry(), logger)
 	recoverReq := &userapi.RecoverRequest{Seed: seed, Salt: resp.GetSeedSharesDoc().GetSalt()}
 	_, err = a.Recover(rpcContext(t.Context(), seedShareOwnerKey), recoverReq)
+	requireTooOld(err)
+	digest := sha256.Sum256([]byte("digest"))
+	signature, err := manifest.SignSeedshareOwnerDigest(seedShareOwnerKey, digest[:])
+	require.NoError(err)
+	_, err = a.RecoverSigned(t.Context(), 0, recoverReq, digest[:], signature)
+	requireTooOld(err)
+	_, err = a.RecoverSigned(t.Context(), 1, recoverReq, digest[:], signature)
 	require.NoError(err)
 
 	_, err = a.GetManifests(t.Context(), &userapi.GetManifestsRequest{})
 	requireTooOld(err)
+}
+
+func TestRecoverSigned(t *testing.T) {
+	seedShareOwnerKey := testkeys.RSA(t)
+	otherKey := testkeys.New[rsa.PrivateKey](t, testkeys.RSA2048Keys[1])
+	digest := sha256.Sum256([]byte("digest"))
+	otherDigest := sha256.Sum256([]byte("other digest"))
+	sign := func(key *rsa.PrivateKey, digest [sha256.Size]byte) []byte {
+		signature, err := manifest.SignSeedshareOwnerDigest(key, digest[:])
+		require.NoError(t, err)
+		return signature
+	}
+
+	for name, tc := range map[string]struct {
+		signature []byte
+		wantErr   bool
+	}{
+		"signed by the seed share owner": {signature: sign(seedShareOwnerKey, digest)},
+		"no signature":                   {wantErr: true},
+		"signed by another key":          {signature: sign(otherKey, digest), wantErr: true},
+		"signed over another digest":     {signature: sign(seedShareOwnerKey, otherDigest), wantErr: true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			require := require.New(t)
+
+			logger := slog.Default()
+			hist := history.NewWithStore(logger, aferostore.New(&afero.Afero{Fs: afero.NewMemMapFs()}))
+			a := New(logger, stateguard.New(hist, prometheus.NewRegistry(), logger), &stubDiscovery{})
+
+			manifestBytes, policies := newManifestWithSeedshareOwner(t)
+			resp, err := a.SetManifest(ownerContext(t), &userapi.SetManifestRequest{Manifest: manifestBytes, Policies: policies})
+			require.NoError(err)
+			seed, err := manifest.DecryptSeedShare(seedShareOwnerKey, resp.SeedSharesDoc.SeedShares[0])
+			require.NoError(err)
+
+			// Simulate a restarted Coordinator.
+			a.guard = stateguard.New(hist, prometheus.NewRegistry(), logger)
+			state, err := a.RecoverSigned(t.Context(), 1, &userapi.RecoverRequest{Seed: seed, Salt: resp.SeedSharesDoc.Salt}, digest[:], tc.signature)
+			if tc.wantErr {
+				require.ErrorIs(err, ErrInvalidSignature)
+				require.Equal(codes.PermissionDenied, status.Code(err))
+				_, err = a.guard.GetState(t.Context())
+				require.ErrorIs(err, stateguard.ErrStaleState)
+				return
+			}
+			require.NoError(err)
+			require.NotNil(state)
+			current, err := a.guard.GetState(t.Context())
+			require.NoError(err)
+			require.Equal(state, current)
+		})
+	}
 }
 
 func TestRepeatedSetManifest(t *testing.T) {
