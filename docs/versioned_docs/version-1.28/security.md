@@ -113,7 +113,7 @@ Contrast mitigates these threats using three core components:
 | Threat                                         | Mitigation                                                                                                | Where it's enforced                                         |
 | ---------------------------------------------- | --------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------- |
 | Eavesdropping on inter-container communication | Prevented by automatic TLS encryption across all intra-cluster communication                              | [Service mesh](./architecture/components/service-mesh.md)   |
-| Reading or altering data on persistent volumes | Persistent volumes aren't yet supported; future support will include encryption and integrity protections | [Runtime environment](./architecture/components/runtime.md) |
+| Reading or altering data on persistent volumes | Prevented by LUKS2 encryption with integrity protection on persistent volumes | [Initializer](./architecture/components/initializer.md) |
 | Publishing compromised workload images         | Updates require explicit policy approval and must match attested, verified workload configurations        | [Attestation](./architecture/attestation/overview.md)       |
 
 ## Real-world scenarios
