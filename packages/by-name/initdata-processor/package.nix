@@ -58,7 +58,7 @@ buildGoModule (finalAttrs: {
     };
 
   proxyVendor = true;
-  vendorHash = "sha256-QQfz0bVgHVDlJHnVdpVKAzNpg7N1Fheh23goCaDyVuk=";
+  vendorHash = "sha256-pTr+CvLLqzP3+yETuFAgO7DW3VzLROfGsrwm5S55ymw=";
 
   sourceRoot = "${finalAttrs.src.name}/initdata-processor";
   subPackages = [ "." ];
