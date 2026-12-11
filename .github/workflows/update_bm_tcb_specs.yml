@@ -17,17 +17,45 @@ on:
   workflow_dispatch:
 
 jobs:
+
+  select-runners:
+    name: Select available runners
+    runs-on: ubuntu-24.04
+    permissions: {}
+    outputs:
+      matrix: ${{ steps.matrix.outputs.matrix }}
+      any: ${{ steps.matrix.outputs.any }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 1
+      - name: Resolve skipped runners
+        id: runners
+        uses: ./.github/actions/skip_runners
+        with:
+          skip_runners: ${{ vars.SKIP_RUNNERS }}
+      - name: Build runner matrix
+        id: matrix
+        env:
+          RUNNERS: ${{ steps.runners.outputs.use_runners }}
+        run: |
+          runners=$(jq -c 'map(.name)' <<<"${RUNNERS}")
+
+          echo "matrix={\"runner\":${runners}}" | tee -a "$GITHUB_OUTPUT"
+          if [[ "${runners}" == "[]" ]]; then
+            echo "any=false" | tee -a "$GITHUB_OUTPUT"
+          else
+            echo "any=true" | tee -a "$GITHUB_OUTPUT"
+          fi
+
   update-bm-specs:
     name: ${{ matrix.runner }}
+    needs: select-runners
     runs-on: ${{ matrix.runner }}
+    if: needs.select-runners.outputs.any == 'true'
     strategy:
-      matrix:
-        runner:
-          - palutena
-          - olimar
-          - discovery
-          - hetzner-ax162-snp
-          - em-turin
+      matrix: ${{ fromJSON(needs.select-runners.outputs.matrix) }}
       fail-fast: false
     permissions:
       contents: read

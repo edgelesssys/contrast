@@ -33,30 +33,52 @@ jobs:
       contents: read
       packages: write
 
+  select-runners:
+    name: Select available runners
+    runs-on: ubuntu-24.04
+    permissions: {}
+    outputs:
+      matrix: ${{ steps.matrix.outputs.matrix }}
+      any: ${{ steps.matrix.outputs.any }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 1
+      - name: Resolve skipped runners
+        id: runners
+        uses: ./.github/actions/skip_runners
+        with:
+          skip_runners: ${{ vars.SKIP_RUNNERS }}
+      - name: Build runner matrix
+        id: matrix
+        env:
+          RUNNERS: ${{ steps.runners.outputs.use_runners }}
+        run: |
+          matrix=$(jq -c <<<"${RUNNERS}" '
+            map(.["update-gpu-operator"] = ((.["is-gpu"] // false) and (.["is-shared"] | not)) | del(.["is-shared"]))
+          ')
+
+          echo "matrix={\"include\":${matrix}}" | tee -a "$GITHUB_OUTPUT"
+          if [[ "${matrix}" == "[]" ]]; then
+            echo "any=false" | tee -a "$GITHUB_OUTPUT"
+          else
+            echo "any=true" | tee -a "$GITHUB_OUTPUT"
+          fi
+
   maintenance:
-    name: ${{ matrix.platform.runner }}
-    needs: build-image
+    name: ${{ matrix.name }}
+    needs: [build-image, select-runners]
+    if: needs.select-runners.outputs.any == 'true'
     strategy:
-      matrix:
-        platform:
-          - runner: palutena
-            is-gpu: false
-          - runner: olimar
-            is-gpu: false
-          - runner: discovery
-            is-gpu: true
-            update-gpu-operator: true
-          - runner: hetzner-ax162-snp
-            is-gpu: false
-          - runner: em-turin
-            is-gpu: false
+      matrix: ${{ fromJSON(needs.select-runners.outputs.matrix) }}
       fail-fast: false
     uses: ./.github/workflows/bm_maintenance_platform.yml
     with:
-      runner: ${{ matrix.platform.runner }}
+      runner: ${{ matrix.name }}
       image: ${{ needs.build-image.outputs.image }}
-      is-gpu: ${{ matrix.platform.is-gpu }}
-      update-gpu-operator: ${{ matrix.platform.update-gpu-operator || false }}
+      is-gpu: ${{ matrix.is-gpu }}
+      update-gpu-operator: ${{ matrix.update-gpu-operator || false }}
     permissions:
       contents: read
 
@@ -83,7 +105,7 @@ jobs:
           failed=$(gh api --paginate \
             "repos/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}/jobs?per_page=100" \
             --jq '.jobs[]' \
-            | jq -s '"(?<n>Build cleanup-bare-metal image|[^ /]+ / (Update resources|Cleanup|Cleanup Containerd|Nix gc))$" as $re
+            | jq -s '"(?<n>Build cleanup-bare-metal image|Select available runners|[^ /]+ / (Update resources|Cleanup|Cleanup Containerd|Nix gc))$" as $re
               | map(select(.conclusion == "failure" or .conclusion == "timed_out" or .conclusion == "cancelled"))
               | map(select(.name | test($re)))
               | map({title: (.name | capture($re).n), value: .conclusion})')
