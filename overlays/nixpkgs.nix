@@ -16,10 +16,10 @@ final: prev:
   # TODO(govulncheck-fix): DROP once nixpkgs ships the go version pinned below.
   go_1_27 = prev.go_1_27.overrideAttrs (
     finalAttrs: _prevAttrs: {
-      version = "1.27.4";
+      version = "1.27.5";
       src = final.fetchurl {
         url = "https://go.dev/dl/go${finalAttrs.version}.src.tar.gz";
-        hash = "sha256-c8+4VxrsDAEXdofbhxY9Rqog6XeWcncokaoXZU2aYJk=";
+        hash = "sha256-cri6xmlmaxpycG8HA7q/iTbzFhg6/UzcR5rbKlmzR3k=";
       };
     }
   );
