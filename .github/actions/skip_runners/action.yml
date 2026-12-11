@@ -1,0 +1,53 @@
+name: Skip runners
+description: Parses the bare metal runners to skip and produces a filtered list of runners
+
+inputs:
+  skip_runners:
+    description: Comma or space separated runner names to skip, e.g. "palutena,discovery"
+    required: false
+    default: ""
+
+outputs:
+  skip_runners:
+    description: JSON array of the runners to skip
+    value: ${{ steps.resolve.outputs.skip_runners }}
+  use_runners:
+    description: JSON array of the runners that aren't skipped
+    value: ${{ steps.resolve.outputs.use_runners }}
+
+runs:
+  using: composite
+  steps:
+    - name: Resolve runners
+      id: resolve
+      shell: bash
+      env:
+        SKIP_RUNNERS: ${{ inputs.skip_runners }}
+      run: |
+        runners='[
+          {"name": "discovery", "is-gpu": true, "is-shared": false},
+          {"name": "em-turin", "is-gpu": false, "is-shared": true},
+          {"name": "hetzner-ax162-snp", "is-gpu": false, "is-shared": false},
+          {"name": "olimar", "is-gpu": false, "is-shared": false},
+          {"name": "palutena", "is-gpu": false, "is-shared": false}
+        ]'
+
+        skip=$(tr ', ' '\n\n' <<<"${SKIP_RUNNERS}" | jq -R 'select(. != "")' | jq -cs 'unique')
+        unknown=$(jq -r --argjson known "${runners}" '.[] | select(. as $p | $known | map(.name) | index($p) | not)' <<<"${skip}")
+        if [[ -n "${unknown}" ]]; then
+          echo "::error::Unknown runner(s) to skip: ${unknown//$'\n'/, }. Known runners: $(jq -r 'map(.name) | join(", ")' <<<"${runners}")"
+          exit 1
+        fi
+
+        {
+          echo "skip_runners=${skip}"
+          echo "use_runners=$(jq -c --argjson skip "${skip}" 'map(select(.name as $n | $skip | index($n) | not))' <<<"${runners}")"
+        } | tee -a "$GITHUB_OUTPUT"
+
+        if [[ "${skip}" != "[]" ]]; then
+          {
+            echo "### :warning: Skipped runners"
+            echo
+            echo "These runners are skipped for this run: $(jq -r 'join(", ")' <<<"${skip}")."
+          } >> "$GITHUB_STEP_SUMMARY"
+        fi
