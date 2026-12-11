@@ -27,7 +27,7 @@ buildGoModule (finalAttrs: {
     };
 
   proxyVendor = true;
-  vendorHash = "sha256-rFpsNzgJ8hSYICOVDDsvdZ3o1SNrK7EPhzwcXYeE9ZA=";
+  vendorHash = "sha256-CTfCyhUkQYFUIk2D0YHlQEMSAhk2wfu8KgMYRyGEubw=";
 
   sourceRoot = "${finalAttrs.src.name}/imagepuller";
 
