@@ -6,6 +6,7 @@
 // test-if: path:coordinator/internal/httpapi
 // test-if: path:coordinator/internal/userapi
 // test-if: path:cli/cmd/set.go
+// test-if: path:cli/cmd/recover.go
 
 //go:build e2e
 
@@ -27,6 +28,7 @@ import (
 	"github.com/edgelesssys/contrast/apitypes"
 	apitypesv1 "github.com/edgelesssys/contrast/apitypes/apiv1"
 	"github.com/edgelesssys/contrast/e2e/internal/contrasttest"
+	"github.com/edgelesssys/contrast/e2e/internal/kubeclient"
 	"github.com/edgelesssys/contrast/internal/kuberesource"
 	"github.com/edgelesssys/contrast/internal/manifest"
 	"github.com/edgelesssys/contrast/internal/platforms"
@@ -173,6 +175,43 @@ func TestSetManifestV1(t *testing.T) {
 		require.Equal(rootCAPublicKey(t, initialState.RootCA), rootCAPublicKey(t, state.RootCA))
 		require.NotEqual(initialState.MeshCA, state.MeshCA)
 	})
+}
+
+func TestRecoverV1(t *testing.T) {
+	platform, err := platforms.FromString(contrasttest.Flags.PlatformStr)
+	require.NoError(t, err)
+	runtimeHandler, err := manifest.RuntimeHandler(platform)
+	require.NoError(t, err)
+
+	ct := contrasttest.New(t)
+
+	resources := kuberesource.CoordinatorBundle()
+	resources = kuberesource.PatchRuntimeHandlers(resources, runtimeHandler)
+	resources = kuberesource.AddPortForwarders(resources)
+	ct.Init(t, resources)
+
+	require.True(t, t.Run("generate", ct.Generate), "contrast generate needs to succeed for subsequent tests")
+	require.True(t, t.Run("apply", ct.Apply), "Kubernetes resources need to be applied for subsequent tests")
+	require.True(t, t.Run("set", func(t *testing.T) {
+		require.NoError(t, ct.RunSetHTTP(t.Context(), apitypesv1.Version))
+	}), "contrast set needs to succeed for subsequent tests")
+
+	require := require.New(t)
+	ctx, cancel := context.WithTimeout(t.Context(), ct.FactorPlatformTimeout(5*time.Minute))
+	t.Cleanup(cancel)
+
+	require.NoError(ct.Kubeclient.Restart(ctx, kubeclient.StatefulSet{}, ct.Namespace, "coordinator"))
+	require.NoError(ct.Kubeclient.WaitForCoordinator(ctx, ct.Namespace))
+
+	require.NoError(ct.RunRecoverHTTP(ctx, apitypesv1.Version))
+
+	state, err := ct.AttestViaSDK(ctx, apitypesv1.Version, func(c *sdk.Client) *sdk.Client { return c.WithMinimumAPIVersion(apitypesv1.Version) })
+	require.NoError(err)
+	require.Len(state.Manifests, 1)
+	rootCA, err := os.ReadFile(filepath.Join(ct.WorkDir, "coordinator-root-ca.pem"))
+	require.NoError(err)
+	// The root CA key is derived from the seed and survives recovery; the mesh CA is regenerated.
+	require.Equal(rootCAPublicKey(t, rootCA), rootCAPublicKey(t, state.RootCA))
 }
 
 // rootCAPublicKey returns the public key of a PEM-encoded root CA certificate.
