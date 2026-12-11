@@ -11,8 +11,14 @@ import (
 	"github.com/edgelesssys/contrast/internal/atls"
 )
 
+// UserAPI is the part of the Coordinator's UserAPI that the HTTP API serves.
+type UserAPI interface {
+	ManifestSetter
+	Recoverer
+}
+
 // NewMux returns the handler serving all endpoints of the Coordinator's HTTP API.
-func NewMux(issuer atls.Issuer, guard StateGuard, userAPI ManifestSetter) *http.ServeMux {
+func NewMux(issuer atls.Issuer, guard StateGuard, userAPI UserAPI) *http.ServeMux {
 	capabilities := NewCapabilitiesHandler()
 	pendingKeys := NewPendingKeys()
 
@@ -35,6 +41,13 @@ func NewMux(issuer atls.Issuer, guard StateGuard, userAPI ManifestSetter) *http.
 		StateGuard:         guard,
 		UserAPI:            userAPI,
 		CapabilitiesDigest: capabilities.Digest(),
+	}})
+	mux.Handle(apitypesv1.RecoverPath, &APIVersionGate{Version: 1, StateGuard: guard, Next: &RecoverHandler{
+		APIVersion:  1,
+		Issuer:      issuer,
+		StateGuard:  guard,
+		UserAPI:     userAPI,
+		PendingKeys: pendingKeys,
 	}})
 	return mux
 }

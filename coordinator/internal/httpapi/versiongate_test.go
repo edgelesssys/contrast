@@ -55,11 +55,10 @@ func TestAPIVersionGate(t *testing.T) {
 			guard:           &stubGuard{getStateErr: stateguard.ErrNoState},
 			expStatus:       http.StatusOK,
 		},
-		"stale state fails closed": {
+		"stale state passes through": {
 			endpointVersion: 0,
 			guard:           &stubGuard{getStateErr: stateguard.ErrStaleState},
-			expStatus:       http.StatusPreconditionFailed,
-			expCode:         apitypes.ErrorCodeNeedsRecovery,
+			expStatus:       http.StatusOK,
 		},
 		"unknown state error fails closed": {
 			endpointVersion: 1,
