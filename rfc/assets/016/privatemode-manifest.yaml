@@ -1,0 +1,208 @@
+Version: 2
+Grants:
+  coordinator:
+    SANs:
+      - coordinator
+    WorkloadSecretIDs:
+      - apps/v1/StatefulSet/continuum-18eefe/coordinator
+    Roles:
+      - coordinator
+  secret-service:
+    SANs:
+      - root
+      - secret-service
+      - secret-service-internal.continuum-18eefe.svc.cluster.local
+      - '*.secret-service-headless.continuum-18eefe.svc.cluster.local'
+    WorkloadSecretIDs:
+      - apps/v1/StatefulSet/continuum-18eefe/secret-service
+    Roles: []
+  unstructured-api:
+    SANs:
+      - continuum-etcd-client
+      - unstructured-api
+    WorkloadSecretIDs:
+      - apps/v1/Deployment/continuum-18eefe/unstructured-api
+    Roles: []
+  workload-deepseek-ocr-2:
+    SANs:
+      - continuum-etcd-client
+      - workload-deepseek-ocr-2
+    WorkloadSecretIDs:
+      - apps/v1/Deployment/continuum-18eefe/workload-deepseek-ocr-2
+    Roles: []
+  workload-glm-5-3:
+    SANs:
+      - continuum-etcd-client
+      - workload-glm-5-3
+    WorkloadSecretIDs:
+      - apps/v1/Deployment/continuum-18eefe/workload-glm-5-3
+    Roles: []
+  workload-glm-5-3-flash:
+    SANs:
+      - continuum-etcd-client
+      - workload-glm-5-3-flash
+    WorkloadSecretIDs:
+      - apps/v1/Deployment/continuum-18eefe/workload-glm-5-3-flash
+    Roles: []
+  workload-gpt-oss-120b:
+    SANs:
+      - continuum-etcd-client
+      - workload-gpt-oss-120b
+    WorkloadSecretIDs:
+      - apps/v1/Deployment/continuum-18eefe/workload-gpt-oss-120b
+    Roles: []
+  workload-whisper-qwen3-voxtral:
+    SANs:
+      - continuum-etcd-client
+      - workload-whisper-qwen3-voxtral
+    WorkloadSecretIDs:
+      - apps/v1/Deployment/continuum-18eefe/workload-whisper-qwen3-voxtral
+    Roles: []
+Evidence:
+  any-platform:
+    Profile: any-of
+    Validator:
+      Evidence:
+        - metal-qemu-snp-gpu
+        - metal-qemu-tdx-gpu
+  metal-qemu-snp-gpu:
+    Profile: snp.v1
+    Validator:
+      Hardware: metal-qemu-snp-gpu-hardware
+      Software: metal-qemu-snp-gpu-software
+  metal-qemu-snp-gpu-hardware:
+    Profile: snp.hardware.v1
+    Validator:
+      ProductName: Genoa
+      MinimumTCB:
+        BootloaderVersion: 12
+        TEEVersion: 0
+        SNPVersion: 30
+        MicrocodeVersion: 88
+      GuestPolicy:
+        ABIMinor: 58
+        ABIMajor: 1
+        SMT: false
+        MigrateMA: false
+        Debug: false
+        SingleSocket: true
+        CXLAllowed: false
+        MemAES256XTS: true
+        RAPLDis: false
+        CipherTextHidingDRAM: false
+        PageSwapDisable: true
+      PlatformInfo:
+        SMTEnabled: false
+        ECCEnabled: true
+        AliasCheckComplete: true
+      MinimumMitigationVector: 1023
+      AllowedChipIDs:
+        - 06B3977C15C8E92E9897EBC3A0BE1E6EF6E2E70F9B57A327854F8E735A608EC1E528821C2FA770E0DD175CFD421E492C45A164457C4C669674B695368C08D36D
+        - 11495177E7796396BC5E4B8F239727AE12D8E8B0A7C2D3866D14ADC385D931DB6EC9AC27810CF8B8593E6C278C16DEA882036ABBF6820BC4EBF10E9A8F44FBF9
+        - 1886AFB73CF8656295B87CC64457DF576C43F95F00B713B7F79F88239582CF423EFD9023E211AFEC216696078D30F39D13149699F184B4B30411F91FAF3F0D86
+        - 5050718946CB028EAB9D7BB648468B4807F25229C3EE639B70F1D80251EF19CC18D3E47A991178A1A841112461D297E522F4E9C166EB20E612AB35F60E29FB1C
+  metal-qemu-snp-gpu-software:
+    Profile: snp.software.v1
+    Validator:
+      TrustedMeasurement: 2659c09dff68c5d4bf5dc69eeec8b9c4877ef10871b4624a98b21bb936b89cbf34d73a6584fbb4b20beb2b634ce75e4e
+      APEIP: 0080b004
+  metal-qemu-tdx-gpu:
+    Profile: tdx.v1
+    Validator:
+      Hardware: metal-qemu-tdx-gpu-hardware
+      Software: metal-qemu-tdx-gpu-software
+  metal-qemu-tdx-gpu-hardware:
+    Profile: tdx.hardware.v1
+    Validator:
+      MinTCBEvaluationDataNumber: 21
+      MrSeam: ab62561a173acbd18ee50ff37750db44184c6cf5e886df74247cc575e163b04c34b9e18374757c235affa614d4127f6b
+      Xfam: e702060000000000
+      AllowedPIIDs:
+        - 0c47f6f7587ddb0cfbb0fed9e4537ea7
+        - 6454aa54f4f7490d2b946b6a3c20742c
+        - 8aa932ac20e69d905aa0a5deb1666ab7
+      MemoryIntegrity: false
+      SMTDisabled: false
+      StaticPlatform: false
+  metal-qemu-tdx-gpu-software:
+    Profile: tdx.software.v1
+    Validator:
+      MrTd: 30d33f01b74fcf106dfa0d34f49fdc59dcdff6a03c36ed9ba23409303fd09d45b58e0e166d60088506475d7396284502
+      Rtmrs:
+        - 3a57ae743d61d8431a9996cfeb262ee920de9072295e53352959b96c6dee54b46bf251291efb428de418a571d11a5244
+        - e3aca2e8db79c718b12578f495a44d1e5eaeb620576cb0bf56400392c2fa1e6ee545ebdc53da8a69e4521dfb2a846c3f
+        - c52f9c5a5a8b78a464e27188130c04d620653b2bb2a0b681505ab8776bd7044bde417574b6773ba20dfa37862bd06a87
+        - "000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000"
+  policy-coordinator:
+    Profile: hostdata.v1
+    Validator:
+      Hostdata: ba3025e15306f546c9e159e78c977e085e1ac110d25d3c89d925355067b30fd6
+  policy-secret-service:
+    Profile: hostdata.v1
+    Validator:
+      Hostdata: bcb9384995bebe68aa5c974e20a4417cb878e2c98a8cb840d0bad06a86c54873
+  policy-unstructured-api:
+    Profile: hostdata.v1
+    Validator:
+      Hostdata: 0b6baec2de1cca8949d2fd3a85bea59eed72cd7d959d813831be7f6be4f333e7
+  policy-workload-deepseek-ocr-2:
+    Profile: hostdata.v1
+    Validator:
+      Hostdata: 736110749b2e57404ba7e03e3cfe7de0d32bb0e9701c933ef48ddfa34c3c9b7e
+  policy-workload-glm-5-3:
+    Profile: hostdata.v1
+    Validator:
+      Hostdata: a7a2f6960c0806513fdea6f921c9c52bfe05679dd9ea2eeaf2afe67228c32634
+  policy-workload-glm-5-3-flash:
+    Profile: hostdata.v1
+    Validator:
+      Hostdata: 7d4c8bc2b5de9dd0a8b507cf58c0292c6bc3e7d051ae6d821c21ef63f0ba49f3
+  policy-workload-gpt-oss-120b:
+    Profile: hostdata.v1
+    Validator:
+      Hostdata: 74beeb9f809e93dac32ae8771c26eefdce3449e9a9ea870f72005cead03e6878
+  policy-workload-whisper-qwen3-voxtral:
+    Profile: hostdata.v1
+    Validator:
+      Hostdata: 4e6ad687c42f4a50f8d335562cc3e02fe6061c11e25dadd2e9c2efabf53ad10e
+Bindings:
+  - Grant: unstructured-api
+    RequiredEvidence:
+      - any-platform
+      - policy-unstructured-api
+  - Grant: workload-whisper-qwen3-voxtral
+    RequiredEvidence:
+      - any-platform
+      - policy-workload-whisper-qwen3-voxtral
+  - Grant: workload-deepseek-ocr-2
+    RequiredEvidence:
+      - any-platform
+      - policy-workload-deepseek-ocr-2
+  - Grant: workload-gpt-oss-120b
+    RequiredEvidence:
+      - any-platform
+      - policy-workload-gpt-oss-120b
+  - Grant: workload-glm-5-3-flash
+    RequiredEvidence:
+      - any-platform
+      - policy-workload-glm-5-3-flash
+  - Grant: workload-glm-5-3
+    RequiredEvidence:
+      - any-platform
+      - policy-workload-glm-5-3
+  - Grant: coordinator
+    RequiredEvidence:
+      - any-platform
+      - policy-coordinator
+  - Grant: secret-service
+    RequiredEvidence:
+      - any-platform
+      - policy-secret-service
+Authorisations:
+  WorkloadOwnerKeys: []
+  SeedshareOwnerKeys:
+    - kty: RSA
+      use: enc
+      "n": uQ8178_pvbfG9EHyM3Uss9zUM50TGPCAdEgTrgAJJyT4wvBITyxgGSxExzemc3R4-MYB5fh4vWcCY9ytU1tFJIsBSU_BNVhfQu1cdS4piXDIw8OtJJOd65PxfKNWw9cIJ-KPGrcOvUXBSIetXsSDWxszbNrcnrQ_X-39WMfp_U-yUzEuydQrJE5drfiKzq39fEIMg0INhIqtitclvGUCJkKdXF1Q9tLeosrDWkZF3fwXbRZjRw8zqE4II5IVHIv4L4YLIkaRrRBmHRUrHp39idR41fnqc0GbgkWCily9RExUKZXDI8uns-IM5Z_NWEOvChkIkSbfuJ7MyBjUjmmKqOEBFZDoVUf5YAbAHk5Urhh-NmwO3oKoQyEits4kULQXCzlVUkJl7hR5CZ3dC9E8bxahJQ_GobpGARSUEtXYb8IwrFd-_cV3nfse5YmtRTOOhVkZEmx9N9_09n372WqB30NWfJ9L7KkT1djZKMdhGP2_iUZvMV4UKP9N7wxltERwkbfITJY_W0NNVRp5OSl_3031_i6_dFoLZUkUUVJa3ceXCF61IN7wmrt__jF3YqWXtt3WtopokJgfXTqN-xK3DV5l0ZOCpQgFsxhiPLWW3EpftlZCBsneCdcDajMP8yjgKeUmSuIg3929ZprV6mR1GSr2LKzmAFB0h70WZs5WT6k
+      e: AQAB
+  SeedshareQuorum: 1
