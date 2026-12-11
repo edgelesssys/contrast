@@ -2,3 +2,10 @@ self-hosted-runner:
   labels:
     - SNP
     - TDX
+    - SNP-GPU
+    - TDX-GPU
+    - discovery
+    - em-turin
+    - hetzner-ax162-snp
+    - olimar
+    - palutena
