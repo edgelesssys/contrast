@@ -33,7 +33,7 @@ buildGoModule (finalAttrs: {
     };
 
   proxyVendor = true;
-  vendorHash = "sha256-utIYzofi4I3RuaAo/mKbgH8m4I7cDNKsXUYCIziyGg4=";
+  vendorHash = "sha256-kpnMNyDI1SHzDjQ2qJ7dGyoosMqHel+0FH5zigRjq9c=";
 
   sourceRoot = "${finalAttrs.src.name}/service-mesh";
   subPackages = [ "." ];

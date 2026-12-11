@@ -30,7 +30,7 @@ buildGoModule (finalAttrs: {
   sourceRoot = "${finalAttrs.src.name}/imagestore";
 
   proxyVendor = true;
-  vendorHash = "sha256-/hMdvU9YMthn8qdYExYq9Zs/Vz0GXsEMe0Ytm4jPBKw=";
+  vendorHash = "sha256-qQA0QBbOIrHe4MAYntj557E5YR/5GtXYDxwvSNU9E1I=";
 
   env.CGO_ENABLED = 0;
   dontFixup = true;

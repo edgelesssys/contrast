@@ -13,7 +13,7 @@ buildGoModule {
   src = ../../../tools/fifo;
 
   proxyVendor = true;
-  vendorHash = "sha256-ZZYO4vi8ReaRKGHMaYwnmbZK4gAFFSyA5LUy98qDu6I=";
+  vendorHash = "sha256-4cM7Oa6kiw4vu64fPdWoPCULVSPz0bLRKpzcwIthAx4=";
 
   env.CGO_ENABLED = 0;
 
