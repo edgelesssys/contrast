@@ -43,7 +43,7 @@ type SetManifestResult struct {
 //
 // If the manifest or the SDK client pin a minimum API version newer than v1, no request is sent and the
 // SDK's ErrMinimumAPIVersionUnmet is returned. This keeps the caller from setting a manifest that it can't
-// talk to the Coordinator about afterward.
+// talk to the Coordinator about afterward. It's also returned if the Coordinator's manifest pins such a version.
 func (a *API) SetManifest(ctx context.Context, req *apitypesv1.SetManifestRequest) (*SetManifestResult, error) {
 	if req == nil {
 		return nil, errors.New("request must not be nil")

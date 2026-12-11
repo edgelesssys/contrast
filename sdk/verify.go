@@ -24,7 +24,7 @@ import (
 //
 // The versioned API is used through the client of the respective version, like [Client.V1].
 // If a minimum API version is pinned, see [Client.WithMinimumAPIVersion], no request is sent and
-// [ErrMinimumAPIVersionUnmet] is returned.
+// [ErrMinimumAPIVersionUnmet] is returned. It's also returned if the Coordinator's manifest pins a minimum API version.
 //
 // The nonce needs to be exactly 32 bytes, which should come from a CSPRNG.
 func (c *Client) GetAttestation(ctx context.Context, nonce []byte) ([]byte, error) {
