@@ -523,6 +523,10 @@ A user, or a trusted third party, can review the manifest and the referenced ini
 
 Once the Coordinator's configuration has been verified, users can securely connect to the application via HTTPS. The application uses the `mesh-ca.pem` certificate as the root of trust. We can use this certificate to validate the frontend's certificate.
 
+The frontend requires TLS 1.3 and prefers the hybrid key exchange group `X25519MLKEM768`.
+It also accepts `P-384` because this port doesn't require a client certificate.
+For post-quantum protection, use a client that offers `X25519MLKEM768`, such as `curl` linked against OpenSSL 3.5.
+
 To access the web frontend, expose the service on a public IP address via a LoadBalancer service:
 
 ```sh
