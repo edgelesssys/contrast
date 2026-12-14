@@ -7,12 +7,13 @@ import (
 	"bytes"
 	"context"
 	"crypto"
+	"crypto/ecdsa"
+	"crypto/elliptic"
 	"crypto/tls"
 	"crypto/x509"
 	"crypto/x509/pkix"
 	"encoding/asn1"
 	"encoding/base64"
-	"encoding/hex"
 	"encoding/json"
 	"fmt"
 	"net"
@@ -298,9 +299,8 @@ func TestGetNonce(t *testing.T) {
 	}
 }
 
-// TestUniqueKeys ensures that the config returned from CreateAttestationServerTLSConfig creates a new key per session.
+// TestUniqueKeys checks that both peers generate fresh P-384 keys for each handshake.
 func TestUniqueKeys(t *testing.T) {
-	require := require.New(t)
 	ctx, cancel := context.WithTimeout(t.Context(), 15*time.Second)
 	t.Cleanup(cancel)
 
@@ -309,11 +309,11 @@ func TestUniqueKeys(t *testing.T) {
 		return nil
 	})
 	clientConfig, err := CreateAttestationClientTLSConfig(ctx, issuer, validator, nil)
-	require.NoError(err)
+	require.NoError(t, err)
 	serverConfig := CreateAttestationServerTLSConfig(issuer, validator, NoMetrics)
 
 	const n = 5
-	serverCerts := make(map[string]struct{})
+	keys := make(map[string]struct{})
 
 	for i := range n {
 		t.Run(fmt.Sprintf("handshake-%d", i), func(t *testing.T) {
@@ -335,22 +335,19 @@ func TestUniqueKeys(t *testing.T) {
 			})
 			wg.Wait()
 
-			s := clientTLSConn.ConnectionState().PeerCertificates
-			if !assert.Len(s, 1) {
-				return
+			require := require.New(t)
+			for _, conn := range []*tls.Conn{clientTLSConn, serverTLSConn} {
+				certs := conn.ConnectionState().PeerCertificates
+				require.Len(certs, 1)
+				key, ok := certs[0].PublicKey.(*ecdsa.PublicKey)
+				require.True(ok)
+				assert.Equal(elliptic.P384().Params().Name, key.Curve.Params().Name)
+				keys[string(certs[0].RawSubjectPublicKeyInfo)] = struct{}{}
 			}
-
-			pk, err := x509.MarshalPKIXPublicKey(s[0].PublicKey)
-			if !assert.NoError(err) {
-				return
-			}
-			ski := hex.EncodeToString(pk)
-			t.Log(ski)
-			serverCerts[ski] = struct{}{}
 		})
 	}
 
-	require.Len(serverCerts, n)
+	require.Len(t, keys, 2*n)
 }
 
 func TestKeyExchange(t *testing.T) {
