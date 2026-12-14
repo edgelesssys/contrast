@@ -901,7 +901,7 @@ func Vault(namespace string) []any {
 		clientName = "vault-client"
 		component  = "vault"
 
-		vaultImage = "quay.io/openbao/openbao:2.5.2@sha256:6c75c97223873807260352f269640935a07db0c26b3dbf12a98a36ec43ad9878"
+		vaultImage = "quay.io/openbao/openbao:2.7.3@sha256:ba4b133eb9586630024e71a617e66f37f29cc3534cdd46a6233e098ceded8dc9"
 
 		vaultServerEntrypoint = `set -e
 config=/dev/shm/config.hcl
@@ -920,7 +920,7 @@ sleep inf
 `
 		vaultConfig = `ui = true
 
-storage "file" {
+storage "pebbledb" {
         path = "/openbao/file"
 }
 
@@ -942,6 +942,8 @@ seal "transit" {
 `
 	)
 
+	// Both containers need to read the initializer's root-owned, mode 0400 TLS key.
+	vaultSecurityContext := SecurityContext().WithRunAsUser(0)
 	vaultSfSets := StatefulSet(serverName, namespace).
 		WithSpec(
 			StatefulSetSpec().
@@ -964,6 +966,7 @@ seal "transit" {
 									Container().
 										WithName("openbao-server").
 										WithImage(vaultImage).
+										WithSecurityContext(vaultSecurityContext).
 										WithCommand("/bin/sh", "-c", vaultServerEntrypoint).
 										WithEnvFrom(applycorev1.EnvFromSource().
 											WithConfigMapRef(
@@ -1054,6 +1057,7 @@ seal "transit" {
 									Container().
 										WithName("vault-client").
 										WithImage(vaultImage).
+										WithSecurityContext(vaultSecurityContext).
 										WithCommand("/bin/sh", "-c", vaultClientEntrypoint).
 										WithEnv(
 											EnvVar().WithName("VAULT_ADDR").WithValue("https://vault:8200"),
