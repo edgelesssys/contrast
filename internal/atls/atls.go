@@ -105,7 +105,7 @@ type Issuer interface {
 func getATLSConfigForClientFunc(issuer Issuer, validator validators.Validator, attestationFailures prometheus.Counter) func(*tls.ClientHelloInfo) (*tls.Config, error) {
 	// this function will be called once for every client
 	return func(chi *tls.ClientHelloInfo) (*tls.Config, error) {
-		priv, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+		priv, err := ecdsa.GenerateKey(elliptic.P384(), rand.Reader)
 		if err != nil {
 			return nil, fmt.Errorf("generate key: %w", err)
 		}
@@ -400,7 +400,7 @@ func (c *clientConnection) getCertificate(cri *tls.CertificateRequestInfo) (*tls
 	if priv == nil {
 		// generate and hash key
 		var err error
-		priv, err = ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+		priv, err = ecdsa.GenerateKey(elliptic.P384(), rand.Reader)
 		if err != nil {
 			return nil, err
 		}
