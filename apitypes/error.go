@@ -50,6 +50,12 @@ const (
 	// HTTP 400.
 	ErrorCodeInvalidArgument ErrorCode = "invalid_argument"
 
+	// ErrorCodeUnauthenticated means the request lacks valid credentials, e.g. the nonce it echoes isn't pending
+	// at the Coordinator because it expired, was used already, or was issued by another Coordinator.
+	// The client must start over, with the nonce of the response's challenge or a fresh one.
+	// HTTP 401.
+	ErrorCodeUnauthenticated ErrorCode = "unauthenticated"
+
 	// ErrorCodeInvalidSignature means the request was not signed by an authorized workload owner.
 	// Retrying the identical request will fail again.
 	// HTTP 403.
