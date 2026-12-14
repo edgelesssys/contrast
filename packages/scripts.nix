@@ -31,6 +31,9 @@
     runtimeInputs = [
       scripts.update-kata-cargo-nix
       scripts.update-kata-protos
+      pkgs.gnused
+      pkgs.jq
+      pkgs.nix
     ];
     text = ''
       echo "Updating proto definitions from kata" >&2
@@ -41,6 +44,13 @@
 
       echo "Regenerating kata Cargo.nix" >&2
       update-kata-cargo-nix
+
+      echo "Updating hash of the kata Rust toolchain manifest" >&2
+      toolchain=$(nix eval --json .#base.kata.source.rustToolchain)
+      channel=$(jq -r .channel <<<"$toolchain")
+      old_hash=$(jq -r .sha256 <<<"$toolchain")
+      new_hash=$(nix store prefetch-file --json "https://static.rust-lang.org/dist/channel-rust-$channel.toml" | jq -r .hash)
+      sed -i "s#$old_hash#$new_hash#" packages/by-name/kata/source/package.nix
     '';
   };
 

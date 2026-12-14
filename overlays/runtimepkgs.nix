@@ -14,25 +14,9 @@ else
           _: _: {
             kata = final.runtimePkgs.contrastPkgsStatic.kata.overrideScope (
               _: _: {
-                # On darwin, strip dylib load commands the linker leaves
-                # behind but no symbol references, and assert the binary
-                # has no /nix/store dylib paths in its load commands.
-                # The instance prompting this is libc 0.2.x's
-                # `#[link(name = "iconv")]` on the apple FFI bindings:
-                # rustc emits `-liconv` for every Rust binary that links
-                # libc, which the macOS linker resolves to a build-host
-                # nix-store path inside LC_LOAD_DYLIB. See
-                # https://github.com/rust-lang/libc/issues/2870.
-                #
-                # TODO(sespiros): DROP once kata's Cargo.lock pins a libc
-                # that no longer emits the directive (libc 1.0 milestone).
+                # On darwin, assert the binary has no /nix/store dylib paths in its load commands.
+                # kata/source/package.nix strips the unused iconv load command (crates.genpolicy.extraRustcOpts).
                 genpolicy = cPrev.kata.genpolicy.overrideAttrs (oldAttrs: {
-                  env =
-                    (oldAttrs.env or { })
-                    // prev.lib.optionalAttrs prev.stdenv.hostPlatform.isDarwin {
-                      NIX_RUSTFLAGS = "-C link-arg=-Wl,-dead_strip_dylibs";
-                    };
-
                   # Regression guard: assert the darwin binary only loads
                   # dylibs shipped with macOS. `otool -L`'s first line is the
                   # binary's own path, so skip it. Catches anything new

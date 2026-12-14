@@ -7,7 +7,6 @@
   cmake,
   contrastPkgs,
   fenix,
-  lib,
   lld,
   llvm,
   llvmPackages,
@@ -19,12 +18,8 @@
 }:
 
 let
-  toolchainFile = "${contrastPkgs.kata.runtime.src}/rust-toolchain.toml";
-  toolchainSpec = {
-    name = (lib.importTOML toolchainFile).toolchain.channel;
-    sha256 = "sha256-A1abGIbOtcBSdrUMhDGrER3pRM1hQP4fp9gh3Y4PKc8=";
-  };
-  muslToolchain = fenix.targets."x86_64-unknown-linux-musl".fromToolchainName toolchainSpec;
+  inherit (contrastPkgs.kata.source) rustToolchain;
+  muslToolchain = fenix.targets."x86_64-unknown-linux-musl".toolchainOf rustToolchain;
 in
 mkShell {
   buildInputs = [
@@ -39,7 +34,7 @@ mkShell {
     # keep-sorted end
     pkgsCross.musl64.buildPackages.gcc
     (fenix.combine [
-      ((fenix.fromToolchainName toolchainSpec).withComponents [
+      ((fenix.toolchainOf rustToolchain).withComponents [
         "cargo"
         "clippy"
         "rust-src"
