@@ -119,12 +119,12 @@ On Linux, you can modify `/etc/hosts` for this.
 A Vault instance needs to be initialized once before it can be used.
 Initialization is a sensitive operation that transfers key material, and should thus be executed on a secure system, by a trusted operator and over a secure channel.
 For this demo, the machine hosting your Contrast workspace is sufficient.
-Initialize the Vault with the `bao` CLI from within your workspace, using the Coordinator CA as a root of trust:
+From your workspace, use the `bao` CLI to initialize Vault with the mesh CA for the current manifest.
 
 ```sh
 umask 077
 export VAULT_ADDR=https://${YOUR_VAULT_DOMAIN}:8200
-export VAULT_CACERT=./coordinator-root-ca.pem
+export VAULT_CACERT=./mesh-ca.pem
 bao operator init -format json | tee vault_secrets.json
 export VAULT_TOKEN=$(jq -r '.root_token' < vault_secrets.json)
 ```
