@@ -4,22 +4,19 @@
 {
   fetchFromGitHub,
   applyPatches,
-  rustPlatform,
   callPackage,
   lib,
   stdenv,
   open-policy-agent,
-  protobuf,
-  pkg-config,
-  openssl,
-  libseccomp,
-  lvm2,
-  cmake,
-  zlib,
 }:
 
 rec {
   version = "4.4.0";
+
+  rustToolchain = {
+    channel = (lib.importTOML "${src}/rust-toolchain.toml").toolchain.channel;
+    sha256 = "sha256-A1abGIbOtcBSdrUMhDGrER3pRM1hQP4fp9gh3Y4PKc8=";
+  };
 
   src = applyPatches {
     src = fetchFromGitHub {
@@ -210,37 +207,74 @@ rec {
   };
 
   cargoNixPackage = callPackage ./Cargo.nix {
-    workspaceSrc = src;
+    localCratesSrc = path: src + path;
+    # Build with the toolchain kata pins in rust-toolchain.toml, as upstream does, rather than nixpkgs' rustc.
     buildRustCrateForPkgs =
-      pkgs: crate:
-      (pkgs.buildRustCrate.override {
-        inherit (pkgs.buildPackages) rustc cargo;
+      pkgs:
+      pkgs.crate2nixBuildRustCrate.override rec {
+        rustc =
+          let
+            inherit (pkgs.buildPackages) fenix;
+            native = (fenix.toolchainOf rustToolchain).withComponents [
+              "cargo"
+              "clippy"
+              "rust-std"
+              "rustc"
+            ];
+            inherit (pkgs.stdenv) hostPlatform buildPlatform;
+          in
+          # When cross-compiling (e.g. pkgsStatic's musl genpolicy), add the target's standard library.
+          if hostPlatform.rust.rustcTarget == buildPlatform.rust.rustcTarget then
+            native
+          else
+            fenix.combine [
+              native
+              (fenix.targets.${hostPlatform.rust.rustcTarget}.toolchainOf rustToolchain).rust-std
+            ];
+        cargo = rustc;
+        clippy = rustc;
         defaultCodegenUnits = 16;
+      };
+    crate2nixConfig =
+      { pkgs, ... }:
+      {
+        # nixpkgs' aws-lc-sys override links the system aws-lc; we build the vendored one instead (see crates.aws-lc-sys).
         defaultCrateOverrides = pkgs.defaultCrateOverrides // {
-          openssl-sys = _: {
-            OPENSSL_NO_VENDOR = 1;
+          aws-lc-sys = _: { };
+        };
+        allCrates = {
+          nativeBuildInputs = with pkgs; [
+            cmake
+            pkg-config
+            protobuf
+          ];
+          buildInputs = with pkgs; [
+            openssl
+            openssl.dev
+            zlib
+          ];
+        };
+        crates = {
+          openssl-sys.env.OPENSSL_NO_VENDOR = "1";
+          aws-lc-sys.env = {
+            AWS_LC_SYS_USE_SYSTEM = "0";
+            AWS_LC_SYS_CMAKE_BUILDER = "1";
           };
-          aws-lc-sys = _: {
-            AWS_LC_SYS_USE_SYSTEM = 0;
-            AWS_LC_SYS_CMAKE_BUILDER = 1;
-          };
-          # libseccomp and lvm2 are Linux-only, so they can't go in the shared buildInputs above
-          libseccomp-sys = _: {
-            buildInputs = [
-              libseccomp
-              libseccomp.dev
-              libseccomp.lib
-            ];
-          };
-          kata-agent = _: {
-            buildInputs = [
+          # libseccomp and lvm2 are Linux-only, so they can't go in allCrates above.
+          libseccomp-sys.buildInputs = with pkgs; [
+            libseccomp
+            libseccomp.dev
+            libseccomp.lib
+          ];
+          kata-agent = {
+            buildInputs = with pkgs; [
               rustPlatform.bindgenHook
-              lvm2.dev
+              lvm2
               libseccomp
               libseccomp.dev
               libseccomp.lib
             ];
-            LIBC = "gnu";
+            env.LIBC = "gnu";
             preBuild = ''
               substitute src/version.rs.in src/version.rs \
                 --replace-fail @AGENT_VERSION@ ${version} \
@@ -249,38 +283,29 @@ rec {
                 --replace-fail @COMMIT@ ""
             '';
           };
-          shim = _: {
-            preBuild = ''
-              substitute src/config.rs.in src/config.rs \
-                --replace-fail @PROJECT_NAME@ "Kata Containers" \
-                --replace-fail @RUNTIME_VERSION@ ${version} \
-                --replace-fail @COMMIT@ none \
-                --replace-fail @RUNTIME_NAME@ containerd-shim-kata-v2 \
-                --replace-fail @CONTAINERD_RUNTIME_NAME@ io.containerd.kata.v2
-            '';
-          };
-          genpolicy = _: {
-            preBuild = ''
-              substitute src/version.rs.in src/version.rs \
-                --replace-fail @COMMIT_INFO@ ""
-            '';
-          };
+          shim.preBuild = ''
+            substitute src/config.rs.in src/config.rs \
+              --replace-fail @PROJECT_NAME@ "Kata Containers" \
+              --replace-fail @RUNTIME_VERSION@ ${version} \
+              --replace-fail @COMMIT@ none \
+              --replace-fail @RUNTIME_NAME@ containerd-shim-kata-v2 \
+              --replace-fail @CONTAINERD_RUNTIME_NAME@ io.containerd.kata.v2
+          '';
+          # On darwin, strip dylib load commands the linker leaves behind but no symbol references.
+          # The instance prompting this is libc 0.2.x's `#[link(name = "iconv")]` on the apple FFI bindings:
+          # rustc emits `-liconv` for every Rust binary that links libc, which the macOS linker resolves to a
+          # build-host nix-store path inside LC_LOAD_DYLIB. See https://github.com/rust-lang/libc/issues/2870.
+          # The darwin overlay in overlays/runtimepkgs.nix asserts the result.
+          # TODO(sespiros): DROP once kata's Cargo.lock pins a libc that no longer emits the directive (libc 1.0 milestone).
+          genpolicy.extraRustcOpts = lib.optionals pkgs.stdenv.hostPlatform.isDarwin [
+            "-C"
+            "link-arg=-Wl,-dead_strip_dylibs"
+          ];
+          genpolicy.preBuild = ''
+            substitute src/version.rs.in src/version.rs \
+              --replace-fail @COMMIT_INFO@ ""
+          '';
         };
-      })
-        (
-          crate
-          // {
-            nativeBuildInputs = (crate.nativeBuildInputs or [ ]) ++ [
-              cmake
-              pkg-config
-              protobuf
-            ];
-            buildInputs = (crate.buildInputs or [ ]) ++ [
-              openssl
-              openssl.dev
-              zlib
-            ];
-          }
-        );
+      };
   };
 }

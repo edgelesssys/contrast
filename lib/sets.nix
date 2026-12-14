@@ -57,6 +57,8 @@ rec {
       })
       (final: _prev: {
         crate2nix = self.inputs.crate2nix.packages.${final.stdenv.hostPlatform.system}.default;
+        # crate2nix's vendored buildRustCrate, needed for the clippy and doctests checks.
+        crate2nixBuildRustCrate = self.inputs.crate2nix.lib.buildRustCrateForPkgs final;
       })
       (_final: _prev: { runtimePkgs = self.legacyPackages.x86_64-linux.${set}; })
       (import (self + "/overlays/nixpkgs.nix"))

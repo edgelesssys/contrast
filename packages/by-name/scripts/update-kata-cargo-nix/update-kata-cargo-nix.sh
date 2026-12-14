@@ -19,14 +19,6 @@ cd "$workdir"
 echo "Running crate2nix generate" >&2
 crate2nix generate --crate-metadata -f Cargo.toml -o Cargo.nix
 
-# crate2nix emits each crate's `src` as a path relative to the *generation* directory, which is a nix store path, not the local path.
-# At build time, it can not be referenced via a nix relative path.
-sed -i \
-  -e 's|^{ nixpkgs ? <nixpkgs>$|{ workspaceSrc\n, nixpkgs ? <nixpkgs>|' \
-  -e 's|src = \./|src = workspaceSrc + "/|' \
-  -e 's|src = workspaceSrc + "/\([^;]*\);|src = workspaceSrc + "/\1";|' \
-  Cargo.nix
-
 cp Cargo.nix "$out"
 echo "Wrote $out" >&2
 
