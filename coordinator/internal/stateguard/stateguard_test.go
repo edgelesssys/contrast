@@ -22,6 +22,8 @@ import (
 	"github.com/edgelesssys/contrast/internal/history"
 	"github.com/edgelesssys/contrast/internal/history/aferostore"
 	"github.com/edgelesssys/contrast/internal/manifest"
+	"github.com/edgelesssys/contrast/internal/oid"
+	"github.com/edgelesssys/contrast/internal/platforms"
 	"github.com/edgelesssys/contrast/internal/seedengine"
 	"github.com/edgelesssys/contrast/internal/testkeys"
 	"github.com/edgelesssys/go-sev-guest/abi"
@@ -559,4 +561,29 @@ func requireGauge(t *testing.T, reg *prometheus.Registry, val int, fmtArgs ...an
 
 	expected := fmt.Sprintf(manifestGenerationExpected, val)
 	require.NoError(t, testutil.GatherAndCompare(reg, strings.NewReader(expected), "contrast_coordinator_manifest_generation"), fmtArgs...)
+}
+
+func TestValidateEvidence(t *testing.T) {
+	require := require.New(t)
+	g, reg := newTestGuard(t)
+
+	mnfst, _, policies := newManifest(t)
+	mnfst.ReferenceValues.SNP[0].Platform = platforms.MetalQEMUInsecure.String()
+	manifestBytes, err := json.Marshal(mnfst)
+	require.NoError(err)
+	state, err := g.UpdateState(t.Context(), nil, newSeedEngine(t), manifestBytes, policies)
+	require.NoError(err)
+
+	creds := g.Credentials(reg, nil, nil)
+	attDoc := []byte(`{"reportData":"AQ==","hostData":"Ag=="}`)
+
+	gotState, report, err := creds.ValidateEvidence(t.Context(), oid.RawInsecureReport, attDoc, []byte{0x01})
+	require.NoError(err)
+	require.Same(state, gotState)
+	require.Equal([]byte{0x02}, report.HostData())
+
+	_, _, err = creds.ValidateEvidence(t.Context(), oid.RawInsecureReport, attDoc, []byte{0x02})
+	require.ErrorIs(err, ErrInvalidEvidence)
+
+	require.InDelta(1.0, testutil.ToFloat64(creds.attestationFailuresCounter), 0)
 }
