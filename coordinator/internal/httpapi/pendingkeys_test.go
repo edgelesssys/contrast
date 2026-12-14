@@ -14,7 +14,7 @@ import (
 func TestPendingKeys(t *testing.T) {
 	newKey := func(t *testing.T) hpke.PrivateKey {
 		t.Helper()
-		key, err := hpke.MLKEM768X25519().GenerateKey()
+		key, err := hpke.MLKEM1024P384().GenerateKey()
 		require.NoError(t, err)
 		return key
 	}

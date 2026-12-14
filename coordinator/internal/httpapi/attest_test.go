@@ -314,13 +314,13 @@ func TestVersionedAttestationHandler(t *testing.T) {
 			// The private key of the attested public key is kept for exactly one follow-up request.
 			hpkeKey, ok := pendingKeys.Take([32]byte(nonce))
 			require.True(ok)
-			require.Equal(hpke.MLKEM768X25519().ID(), hpkeKey.KEM().ID())
+			require.Equal(hpke.MLKEM1024P384().ID(), hpkeKey.KEM().ID())
 			require.Equal(resp.HPKEPubKey, hpkeKey.PublicKey().Bytes())
 			_, ok = pendingKeys.Take([32]byte(nonce))
 			require.False(ok)
 
 			// The key is usable with the primitives RFC 015 selects.
-			pub, err := hpke.MLKEM768X25519().NewPublicKey(resp.HPKEPubKey)
+			pub, err := hpke.MLKEM1024P384().NewPublicKey(resp.HPKEPubKey)
 			require.NoError(err)
 			ciphertext, err := hpke.Seal(pub, hpke.HKDFSHA256(), hpke.AES256GCM(), []byte("info"), []byte("secret"))
 			require.NoError(err)

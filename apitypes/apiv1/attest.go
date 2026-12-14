@@ -84,7 +84,7 @@ type AttestationResponse struct {
 	// It is bound into the report data, see [ConstructAttestationReportData].
 	// The unversioned [LegacyAttestPath] endpoint doesn't set this field.
 	Status Status `json:"status,omitempty"`
-	// HPKEPubKey is an ephemeral MLKEM768-X25519 public key of the Coordinator, valid only briefly and only for this exchange.
+	// HPKEPubKey is an ephemeral MLKEM1024-P384 public key of the Coordinator, valid only briefly and only for this exchange.
 	// Clients use it to seal secrets to the Coordinator in a follow-up request, which they identify by the nonce of this exchange.
 	//
 	// It is bound into the report data, see [ConstructAttestationReportData].

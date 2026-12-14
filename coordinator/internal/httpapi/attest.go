@@ -136,7 +136,7 @@ func (h *VersionedAttestationHandler) getResponse(ctx context.Context, nonce []b
 	}
 
 	// The key isn't bound to the Coordinator's state, so that a Coordinator awaiting recovery can hand one out, too.
-	hpkeKey, err := hpke.MLKEM768X25519().GenerateKey()
+	hpkeKey, err := hpke.MLKEM1024P384().GenerateKey()
 	if err != nil {
 		return nil, http.StatusInternalServerError, fmt.Errorf("%w: %w", errGeneratingHPKEKey, err)
 	}
