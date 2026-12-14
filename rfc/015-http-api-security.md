@@ -78,7 +78,7 @@ For a retry to make progress with multiple Coordinator replicas, both requests o
 Clients therefore send them over the same connection, which Kubernetes Services balance per connection.
 Deployments that place a per-request load balancer in front of the Coordinator need to configure session affinity.
 
-For the algorithmic primitives, [HPKE](https://www.rfc-editor.org/rfc/rfc9180.html) base mode with the post-quantum hybrid KEM `MLKEM768-X25519` from [`draft-ietf-hpke-pq`](https://datatracker.ietf.org/doc/draft-ietf-hpke-pq/), `HKDF-SHA256`, and `AES-256-GCM` is chosen.
+For the algorithmic primitives, [HPKE](https://www.rfc-editor.org/rfc/rfc9180.html) base mode with the post-quantum hybrid KEM `MLKEM1024-P384` from [`draft-ietf-hpke-pq`](https://datatracker.ietf.org/doc/draft-ietf-hpke-pq/), `HKDF-SHA256`, and `AES-256-GCM` is chosen.
 An implementation exists in [`crypto/hpke`](https://pkg.go.dev/crypto/hpke).
 
 Note that the key isn't bound to Coordinator state.
@@ -185,7 +185,7 @@ type AttestationResponseV1 struct {
     AttestationType   asn1.ObjectIdentifier `json:"attestation_type"`
     // Status is one of "uninitialized", "active", or "stale".
     Status string `json:"status"`
-    // HPKEPubKey is an MLKEM768-X25519 public key valid only briefly and only for this exchange.
+    // HPKEPubKey is an MLKEM1024-P384 public key valid only briefly and only for this exchange.
     HPKEPubKey []byte `json:"hpke_pub_key"`
     // CapabilitiesDigest is the digest of the Coordinator's capabilities response.
     CapabilitiesDigest []byte `json:"capabilities_digest"`
@@ -426,8 +426,7 @@ There the proof comes at no cost through the CSR, so it's included.
 For the HPKE key, a proof also isn't readily available.
 An ECDSA key can be converted with [`PrivateKey.ECDH`](https://pkg.go.dev/crypto/ecdsa#PrivateKey.ECDH) and used as a DHKEM key, so that a single key serves for both signing and key agreement.
 That limits the KEM to a classical one instead of a post-quantum secure one.
-With the hybrid KEM, the ML-KEM half can't sign, and proving possession of the X25519 half alone doesn't prove possession of the other.
-ML-DSA isn't part of the Go standard library.
+With the hybrid KEM, the ML-KEM half can't sign, and proving possession of the P-384 half alone doesn't prove possession of the other.
 
 If an explicit confirmation is wanted anyway, a separate ephemeral signing key could be covered by the same report data, and the Coordinator could sign the response with it.
 
