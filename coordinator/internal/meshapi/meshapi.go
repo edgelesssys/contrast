@@ -14,6 +14,7 @@ import (
 	"slices"
 
 	"github.com/edgelesssys/contrast/coordinator/internal/stateguard"
+	"github.com/edgelesssys/contrast/internal/attestation"
 	"github.com/edgelesssys/contrast/internal/manifest"
 	"github.com/edgelesssys/contrast/internal/meshapi"
 	"google.golang.org/grpc/codes"
@@ -68,45 +69,25 @@ func (i *Server) NewMeshCert(ctx context.Context, _ *meshapi.NewMeshCertRequest)
 	if err != nil {
 		return nil, fmt.Errorf("could not marshal public key: %w", err)
 	}
-
-	hostData := manifest.NewHexString(report.HostData())
-	entry, ok := state.Manifest().Policies[hostData]
-	if !ok {
-		return nil, status.Errorf(codes.PermissionDenied, "policy hash %s not found in manifest", hostData)
+	peerPubKey, err := x509.ParsePKIXPublicKey(peerPubKeyBytes)
+	if err != nil {
+		return nil, fmt.Errorf("failed to parse peer public key: %w", err)
 	}
 
 	var peerHost []string
 	if host, _, err := net.SplitHostPort(p.Addr.String()); err == nil {
 		peerHost = append(peerHost, host)
 	}
-	dnsNames := slices.Concat(entry.SANs, peerHost)
 
-	peerPubKey, err := x509.ParsePKIXPublicKey(peerPubKeyBytes)
+	certChain, entry, err := IssueMeshCert(state, report, peerPubKey, peerHost...)
 	if err != nil {
-		return nil, fmt.Errorf("failed to parse peer public key: %w", err)
+		return nil, err
 	}
 
-	extensions, err := report.ClaimsToCertExtension()
-	if err != nil {
-		return nil, fmt.Errorf("failed to construct extensions: %w", err)
-	}
 	ca := state.CA()
-	if entry.WorkloadSecretID != "" {
-		workloadSecretExtension, err := extension.ConvertExtension(extension.NewBytesExtension(oid.WorkloadSecretOID,
-			[]byte(entry.WorkloadSecretID)))
-		if err != nil {
-			return nil, fmt.Errorf("failed to construct workload secret extension: %w", err)
-		}
-		extensions = append(extensions, workloadSecretExtension)
-	}
-	cert, err := ca.NewAttestedMeshCert(dnsNames, extensions, peerPubKey)
-	if err != nil {
-		return nil, fmt.Errorf("failed to issue new attested mesh cert: %w", err)
-	}
-
 	resp := &meshapi.NewMeshCertResponse{
 		MeshCACert: ca.GetMeshCACert(),
-		CertChain:  append(cert, ca.GetIntermCACert()...),
+		CertChain:  certChain,
 		RootCACert: ca.GetRootCACert(),
 	}
 
@@ -119,6 +100,39 @@ func (i *Server) NewMeshCert(ctx context.Context, _ *meshapi.NewMeshCertRequest)
 	}
 
 	return resp, nil
+}
+
+// IssueMeshCert issues a mesh certificate chain for pubKey to the workload that attested with report.
+//
+// The certificate carries the SANs the manifest of state declares for the workload's policy, followed by extraDNSNames.
+// Together with the chain, it returns the policy entry of the workload.
+func IssueMeshCert(state *stateguard.State, report attestation.Report, pubKey any, extraDNSNames ...string) ([]byte, manifest.PolicyEntry, error) {
+	hostData := manifest.NewHexString(report.HostData())
+	entry, ok := state.Manifest().Policies[hostData]
+	if !ok {
+		return nil, manifest.PolicyEntry{}, status.Errorf(codes.PermissionDenied, "policy hash %s not found in manifest", hostData)
+	}
+	dnsNames := slices.Concat(entry.SANs, extraDNSNames)
+
+	extensions, err := report.ClaimsToCertExtension()
+	if err != nil {
+		return nil, manifest.PolicyEntry{}, fmt.Errorf("failed to construct extensions: %w", err)
+	}
+	ca := state.CA()
+	if entry.WorkloadSecretID != "" {
+		workloadSecretExtension, err := extension.ConvertExtension(extension.NewBytesExtension(oid.WorkloadSecretOID,
+			[]byte(entry.WorkloadSecretID)))
+		if err != nil {
+			return nil, manifest.PolicyEntry{}, fmt.Errorf("failed to construct workload secret extension: %w", err)
+		}
+		extensions = append(extensions, workloadSecretExtension)
+	}
+	cert, err := ca.NewAttestedMeshCert(dnsNames, extensions, pubKey)
+	if err != nil {
+		return nil, manifest.PolicyEntry{}, fmt.Errorf("failed to issue new attested mesh cert: %w", err)
+	}
+
+	return append(cert, ca.GetIntermCACert()...), entry, nil
 }
 
 // Recover provides key material to authenticated workloads with the Coordinator role.
