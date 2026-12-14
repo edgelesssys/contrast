@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="generator" content="Docusaurus v3.10.2">
 <title data-rh="true">The manifest | Contrast</title><meta data-rh="true" name="viewport" content="width=device-width,initial-scale=1"><meta data-rh="true" name="twitter:card" content="summary_large_image"><meta data-rh="true" property="og:url" content="https://docs.edgeless.systems/contrast/next/architecture/components/manifest"><meta data-rh="true" property="og:locale" content="en"><meta data-rh="true" name="docusaurus_locale" content="en"><meta data-rh="true" name="docsearch:language" content="en"><meta data-rh="true" name="docusaurus_version" content="current"><meta data-rh="true" name="docusaurus_tag" content="docs-default-current"><meta data-rh="true" name="docsearch:version" content="current"><meta data-rh="true" name="docsearch:docusaurus_tag" content="docs-default-current"><meta data-rh="true" property="og:title" content="The manifest | Contrast"><meta data-rh="true" name="description" content="The manifest is the configuration file for the Coordinator, defining your confidential deployment."><meta data-rh="true" property="og:description" content="The manifest is the configuration file for the Coordinator, defining your confidential deployment."><link data-rh="true" rel="icon" href="/contrast/img/favicon.ico"><link data-rh="true" rel="canonical" href="https://docs.edgeless.systems/contrast/next/architecture/components/manifest"><link data-rh="true" rel="alternate" href="https://docs.edgeless.systems/contrast/next/architecture/components/manifest" hreflang="en"><link data-rh="true" rel="alternate" href="https://docs.edgeless.systems/contrast/next/architecture/components/manifest" hreflang="x-default"><script data-rh="true" type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"Manifest","item":"https://docs.edgeless.systems/contrast/next/architecture/components/manifest"}]}</script><script src="/contrast/gtagman.js" async data-cookieconsent="ignore"></script><link rel="stylesheet" href="/contrast/assets/css/styles.45ce165c.css">
-<script src="/contrast/assets/js/runtime~main.d0a9d77b.js" defer="defer"></script>
+<script src="/contrast/assets/js/runtime~main.c6fc9415.js" defer="defer"></script>
 <script src="/contrast/assets/js/main.5f647e59.js" defer="defer"></script>
 </head>
 <body>
@@ -102,12 +102,88 @@ See <a href="https://www.amd.com/content/dam/amd/en/documents/developer/56860.pd
 <p>This is the guest policy according to Section 4.3 of the <a href="https://www.amd.com/content/dam/amd/en/documents/developer/56860.pdf" target="_blank" rel="noopener noreferrer" class="">SEV ABI Spec</a>.
 It&#x27;s enforced during the launch of the confidential VM.</p>
 <p>The guest policy is configurable. <code>contrast generate</code> reads the policy from the manifest and uses it
-to compute the SNP ID block that&#x27;s injected as a pod annotation during generate.</p>
+to compute the SNP ID block that&#x27;s injected as a pod annotation during generate.
+Support for some guest policy configurations depends on the host kernel and firmware version.
+A mismatch usually manifests in a QEMU message like this in the Kata logs: <code>qemu-system-x86_64: sev_snp_launch_start: SNP_LAUNCH_START ret=-22</code>.</p>
 <div class="theme-admonition theme-admonition-warning admonition_xJq3 alert alert--warning"><div class="admonitionHeading_Gvgb"><span class="admonitionIcon_Rf37"><svg viewBox="0 0 16 16"><path fill-rule="evenodd" d="M8.893 1.5c-.183-.31-.52-.5-.887-.5s-.703.19-.886.5L.138 13.499a.98.98 0 0 0 0 1.001c.193.31.53.501.886.501h13.964c.367 0 .704-.19.877-.5a1.03 1.03 0 0 0 .01-1.002L8.893 1.5zm.133 11.497H6.987v-2.003h2.039v2.003zm0-3.004H6.987V5.987h2.039v4.006z"></path></svg></span>warning</div><div class="admonitionContent_BuS1"><p>Changing the guest policy requires re-running <code>contrast generate</code> to update annotations on the confidential pods&#x27; YAML,
 even if the deployment YAML itself hasn&#x27;t changed.</p></div></div>
+<p>The default policy shipped with Contrast leaves all fields except for <a href="#snp-guest-policy-smt" class=""><code>SMT</code></a> at their default value (0 or <code>false</code>).</p>
+<h4 class="anchor anchorTargetStickyNavbar_Vzrq" id="snp-guest-policy-abi-minor"><code>ReferenceValues.snp.*.GuestPolicy.ABIMinor</code><a href="#snp-guest-policy-abi-minor" class="hash-link" aria-label="Direct link to snp-guest-policy-abi-minor" title="Direct link to snp-guest-policy-abi-minor" translate="no">​</a></h4>
+<p>The minimum SEV-SNP ABI minor version the guest requires from the firmware.
+Recommended: keep the default <code>0</code>, unless you depend on features of a newer ABI.</p>
+<h4 class="anchor anchorTargetStickyNavbar_Vzrq" id="snp-guest-policy-abi-major"><code>ReferenceValues.snp.*.GuestPolicy.ABIMajor</code><a href="#snp-guest-policy-abi-major" class="hash-link" aria-label="Direct link to snp-guest-policy-abi-major" title="Direct link to snp-guest-policy-abi-major" translate="no">​</a></h4>
+<p>The minimum SEV-SNP ABI major version the guest requires from the firmware.
+Recommended: keep the default <code>0</code>, unless you depend on features of a newer ABI.</p>
+<h4 class="anchor anchorTargetStickyNavbar_Vzrq" id="snp-guest-policy-smt"><code>ReferenceValues.snp.*.GuestPolicy.SMT</code><a href="#snp-guest-policy-smt" class="hash-link" aria-label="Direct link to snp-guest-policy-smt" title="Direct link to snp-guest-policy-smt" translate="no">​</a></h4>
+<p>Whether the guest may run on a platform with simultaneous multithreading (SMT) enabled.
+Recommended: keep the default <code>true</code>, as SMT is enabled on most cloud platforms and disabling it would reject them.
+Set it to <code>false</code> only if you control the hardware and have SMT disabled, to mitigate SMT-based side-channel attacks.</p>
+<h4 class="anchor anchorTargetStickyNavbar_Vzrq" id="snp-guest-policy-migrate-ma"><code>ReferenceValues.snp.*.GuestPolicy.MigrateMA</code><a href="#snp-guest-policy-migrate-ma" class="hash-link" aria-label="Direct link to snp-guest-policy-migrate-ma" title="Direct link to snp-guest-policy-migrate-ma" translate="no">​</a></h4>
+<p>Whether the guest may be associated with a migration agent.</p>
+<div class="theme-admonition theme-admonition-danger admonition_xJq3 alert alert--danger"><div class="admonitionHeading_Gvgb"><span class="admonitionIcon_Rf37"><svg viewBox="0 0 12 16"><path fill-rule="evenodd" d="M5.05.31c.81 2.17.41 3.38-.52 4.31C3.55 5.67 1.98 6.45.9 7.98c-1.45 2.05-1.7 6.53 3.53 7.7-2.2-1.16-2.67-4.52-.3-6.61-.61 2.03.53 3.33 1.94 2.86 1.39-.47 2.3.53 2.27 1.67-.02.78-.31 1.44-1.13 1.81 3.42-.59 4.78-3.42 4.78-5.56 0-2.84-2.53-3.22-1.25-5.61-1.52.13-2.03 1.13-1.89 2.75.09 1.08-1.02 1.8-1.86 1.33-.67-.41-.66-1.19-.06-1.78C8.18 5.31 8.68 2.45 5.05.32L5.03.3l.02.01z"></path></svg></span>danger</div><div class="admonitionContent_BuS1"><p>According to the <a href="https://www.amd.com/content/dam/amd/en/documents/developer/56860.pdf" target="_blank" rel="noopener noreferrer" class="">SEV ABI Spec</a>, section 4.1.1, migration agents are considered part of the TCB and need to be verified alongside the VM.
+Contrast doesn&#x27;t support verification of migration agents, and thus can&#x27;t ensure the integrity of a migrated VM.
+<strong>Don&#x27;t enable this feature.</strong></p></div></div>
+<h4 class="anchor anchorTargetStickyNavbar_Vzrq" id="snp-guest-policy-debug"><code>ReferenceValues.snp.*.GuestPolicy.Debug</code><a href="#snp-guest-policy-debug" class="hash-link" aria-label="Direct link to snp-guest-policy-debug" title="Direct link to snp-guest-policy-debug" translate="no">​</a></h4>
+<p>Whether the guest may be launched in debug mode.</p>
+<div class="theme-admonition theme-admonition-danger admonition_xJq3 alert alert--danger"><div class="admonitionHeading_Gvgb"><span class="admonitionIcon_Rf37"><svg viewBox="0 0 12 16"><path fill-rule="evenodd" d="M5.05.31c.81 2.17.41 3.38-.52 4.31C3.55 5.67 1.98 6.45.9 7.98c-1.45 2.05-1.7 6.53 3.53 7.7-2.2-1.16-2.67-4.52-.3-6.61-.61 2.03.53 3.33 1.94 2.86 1.39-.47 2.3.53 2.27 1.67-.02.78-.31 1.44-1.13 1.81 3.42-.59 4.78-3.42 4.78-5.56 0-2.84-2.53-3.22-1.25-5.61-1.52.13-2.03 1.13-1.89 2.75.09 1.08-1.02 1.8-1.86 1.33-.67-.41-.66-1.19-.06-1.78C8.18 5.31 8.68 2.45 5.05.32L5.03.3l.02.01z"></path></svg></span>danger</div><div class="admonitionContent_BuS1"><p>The host can decrypt memory pages of VMs launched in debug mode.
+<strong>Don&#x27;t enable this feature.</strong></p></div></div>
+<h4 class="anchor anchorTargetStickyNavbar_Vzrq" id="snp-guest-policy-single-socket"><code>ReferenceValues.snp.*.GuestPolicy.SingleSocket</code><a href="#snp-guest-policy-single-socket" class="hash-link" aria-label="Direct link to snp-guest-policy-single-socket" title="Direct link to snp-guest-policy-single-socket" translate="no">​</a></h4>
+<p>Whether the guest may only be activated on a single CPU socket.
+Recommended: keep the default <code>false</code>, unless your threat model requires restricting the guest to one socket
+(for example, to avoid the inter-socket interconnect).</p>
+<h4 class="anchor anchorTargetStickyNavbar_Vzrq" id="snp-guest-policy-cxl-allowed"><code>ReferenceValues.snp.*.GuestPolicy.CXLAllowed</code><a href="#snp-guest-policy-cxl-allowed" class="hash-link" aria-label="Direct link to snp-guest-policy-cxl-allowed" title="Direct link to snp-guest-policy-cxl-allowed" translate="no">​</a></h4>
+<p>Whether the platform may populate CXL with devices or memory.
+CXL memory isn&#x27;t protected by SEV-SNP in the same way as DRAM, so this should usually stay <code>false</code>.</p>
+<h4 class="anchor anchorTargetStickyNavbar_Vzrq" id="snp-guest-policy-mem-aes256xts"><code>ReferenceValues.snp.*.GuestPolicy.MemAES256XTS</code><a href="#snp-guest-policy-mem-aes256xts" class="hash-link" aria-label="Direct link to snp-guest-policy-mem-aes256xts" title="Direct link to snp-guest-policy-mem-aes256xts" translate="no">​</a></h4>
+<p>If <code>true</code>, AES-256-XTS is required for memory encryption.
+If <code>false</code>, the platform may use either AES-128-XEX or AES-256-XTS.
+Recommended: <code>true</code> if your target platform supports it (Genoa and later), otherwise <code>false</code>.</p>
+<h4 class="anchor anchorTargetStickyNavbar_Vzrq" id="snp-guest-policy-rapl-dis"><code>ReferenceValues.snp.*.GuestPolicy.RAPLDis</code><a href="#snp-guest-policy-rapl-dis" class="hash-link" aria-label="Direct link to snp-guest-policy-rapl-dis" title="Direct link to snp-guest-policy-rapl-dis" translate="no">​</a></h4>
+<p>If <code>true</code>, the Running Average Power Limit (RAPL) interface must be disabled.
+RAPL exposes power measurements that have been used as a side channel.
+Recommended: <code>true</code> if your platform supports disabling RAPL, see also <a href="#snp-platform-info-rapl-disabled" class=""><code>PlatformInfo.RAPLDisabled</code></a>.</p>
+<h4 class="anchor anchorTargetStickyNavbar_Vzrq" id="snp-guest-policy-ciphertext-hiding-dram"><code>ReferenceValues.snp.*.GuestPolicy.CipherTextHidingDRAM</code><a href="#snp-guest-policy-ciphertext-hiding-dram" class="hash-link" aria-label="Direct link to snp-guest-policy-ciphertext-hiding-dram" title="Direct link to snp-guest-policy-ciphertext-hiding-dram" translate="no">​</a></h4>
+<p>If <code>true</code>, ciphertext hiding must be enabled.
+Ciphertext hiding prevents the host from reading the ciphertext of guest memory pages, which defends against ciphertext side-channel attacks.
+Recommended: <code>true</code> if your platform supports it, see also <a href="#snp-platform-info-ciphertext-hiding-dram-enabled" class=""><code>PlatformInfo.CiphertextHidingDRAMEnabled</code></a>.</p>
+<h4 class="anchor anchorTargetStickyNavbar_Vzrq" id="snp-guest-policy-page-swap-disable"><code>ReferenceValues.snp.*.GuestPolicy.PageSwapDisable</code><a href="#snp-guest-policy-page-swap-disable" class="hash-link" aria-label="Direct link to snp-guest-policy-page-swap-disable" title="Direct link to snp-guest-policy-page-swap-disable" translate="no">​</a></h4>
+<p>If <code>true</code>, the guest can&#x27;t use the <code>SNP_PAGE_MOVE</code>, <code>SNP_SWAP_OUT</code> and <code>SNP_SWAP_IN</code> commands, which let the hypervisor move guest pages.
+Disabling these commands defends against some side-channel attacks.
+Recommended: <code>true</code> if firmware and host kernel support it, and the host KVM doesn&#x27;t move pages (which is true for the upstream Linux kernel).</p>
 <h3 class="anchor anchorTargetStickyNavbar_Vzrq" id="snp-platform-info"><code>ReferenceValues.snp.*.PlatformInfo</code><a href="#snp-platform-info" class="hash-link" aria-label="Direct link to snp-platform-info" title="Direct link to snp-platform-info" translate="no">​</a></h3>
 <p>The <code>PLATFORM_INFO</code> structure according to Table 24 in the <a href="https://www.amd.com/content/dam/amd/en/documents/developer/56860.pdf" target="_blank" rel="noopener noreferrer" class="">SEV ABI Spec</a>.</p>
 <p>This has some overlap with the <a href="#snp-guest-policy" class=""><code>GuestPolicy</code></a>, but is checked as part of the attestation report.</p>
+<p>Unless stated otherwise, the <code>PlatformInfo</code> fields are booleans and default to <code>false</code>.</p>
+<h4 class="anchor anchorTargetStickyNavbar_Vzrq" id="snp-platform-info-smt-enabled"><code>ReferenceValues.snp.*.PlatformInfo.SMTEnabled</code><a href="#snp-platform-info-smt-enabled" class="hash-link" aria-label="Direct link to snp-platform-info-smt-enabled" title="Direct link to snp-platform-info-smt-enabled" translate="no">​</a></h4>
+<p>Whether the platform may have SMT enabled.
+Contrast enables this by default, see <a href="#snp-guest-policy-smt" class=""><code>GuestPolicy.SMT</code></a> for details.</p>
+<h4 class="anchor anchorTargetStickyNavbar_Vzrq" id="snp-platform-info-tsme-enabled"><code>ReferenceValues.snp.*.PlatformInfo.TSMEEnabled</code><a href="#snp-platform-info-tsme-enabled" class="hash-link" aria-label="Direct link to snp-platform-info-tsme-enabled" title="Direct link to snp-platform-info-tsme-enabled" translate="no">​</a></h4>
+<p>Whether the platform may have transparent secure memory encryption (TSME) enabled.
+TSME encrypts all of DRAM with a platform key, in addition to the per-guest keys of SEV-SNP.
+It doesn&#x27;t weaken the guest&#x27;s protection, so you may set <code>true</code> to accept platforms with TSME.</p>
+<h4 class="anchor anchorTargetStickyNavbar_Vzrq" id="snp-platform-info-ecc-enabled"><code>ReferenceValues.snp.*.PlatformInfo.ECCEnabled</code><a href="#snp-platform-info-ecc-enabled" class="hash-link" aria-label="Direct link to snp-platform-info-ecc-enabled" title="Direct link to snp-platform-info-ecc-enabled" translate="no">​</a></h4>
+<p>If <code>true</code>, the platform must use ECC memory.
+Recommended: <code>true</code> if you want to use ECC memory and your platform supports it.</p>
+<h4 class="anchor anchorTargetStickyNavbar_Vzrq" id="snp-platform-info-rapl-disabled"><code>ReferenceValues.snp.*.PlatformInfo.RAPLDisabled</code><a href="#snp-platform-info-rapl-disabled" class="hash-link" aria-label="Direct link to snp-platform-info-rapl-disabled" title="Direct link to snp-platform-info-rapl-disabled" translate="no">​</a></h4>
+<p>If <code>true</code>, the platform must have RAPL disabled.
+See <a href="#snp-guest-policy-rapl-dis" class=""><code>GuestPolicy.RAPLDis</code></a> for details.</p>
+<h4 class="anchor anchorTargetStickyNavbar_Vzrq" id="snp-platform-info-ciphertext-hiding-dram-enabled"><code>ReferenceValues.snp.*.PlatformInfo.CiphertextHidingDRAMEnabled</code><a href="#snp-platform-info-ciphertext-hiding-dram-enabled" class="hash-link" aria-label="Direct link to snp-platform-info-ciphertext-hiding-dram-enabled" title="Direct link to snp-platform-info-ciphertext-hiding-dram-enabled" translate="no">​</a></h4>
+<p>If <code>true</code>, the platform must have ciphertext hiding enabled.
+See <a href="#snp-guest-policy-ciphertext-hiding-dram" class=""><code>GuestPolicy.CipherTextHidingDRAM</code></a> for details.</p>
+<h4 class="anchor anchorTargetStickyNavbar_Vzrq" id="snp-platform-info-alias-check-complete"><code>ReferenceValues.snp.*.PlatformInfo.AliasCheckComplete</code><a href="#snp-platform-info-alias-check-complete" class="hash-link" aria-label="Direct link to snp-platform-info-alias-check-complete" title="Direct link to snp-platform-info-alias-check-complete" translate="no">​</a></h4>
+<p>If <code>true</code>, the platform must have completed the memory alias check since the last reset, and found no aliased addresses.
+This is a mitigation for <a href="https://badram.eu/" target="_blank" rel="noopener noreferrer" class="">BadRAM</a>, see <a href="https://www.amd.com/en/resources/product-security/bulletin/amd-sb-3015.html#mitigation" target="_blank" rel="noopener noreferrer" class="">AMD-SB-3015</a>.
+Recommended: <code>true</code> if your platform&#x27;s firmware supports it.</p>
+<h4 class="anchor anchorTargetStickyNavbar_Vzrq" id="snp-platform-info-iommu-write-safe"><code>ReferenceValues.snp.*.PlatformInfo.IOMMUWriteSafe</code><a href="#snp-platform-info-iommu-write-safe" class="hash-link" aria-label="Direct link to snp-platform-info-iommu-write-safe" title="Direct link to snp-platform-info-iommu-write-safe" translate="no">​</a></h4>
+<p>If <code>true</code>, the platform must have the hardware fix for <a href="https://nvd.nist.gov/vuln/detail/cve-2023-20585" target="_blank" rel="noopener noreferrer" class="">CVE-2023-20585</a>.
+Platforms without the fix must set <a href="#snp-minimum-mitigation-vector" class=""><code>MinimumMitigationVector</code></a> to a value that includes the mitigation bit for CVE-2023-20585.
+The shipped reference values don&#x27;t set this field, so the default verification doesn&#x27;t check this mitigation.
+See <a href="https://www.amd.com/en/resources/product-security/bulletin/AMD-SB-3016.html" target="_blank" rel="noopener noreferrer" class="">AMD-SB-3016</a> for details.
+Recommended: <code>true</code> if your hardware has the fix (Turin and later).</p>
+<h4 class="anchor anchorTargetStickyNavbar_Vzrq" id="snp-platform-info-tio-enabled"><code>ReferenceValues.snp.*.PlatformInfo.TIOEnabled</code><a href="#snp-platform-info-tio-enabled" class="hash-link" aria-label="Direct link to snp-platform-info-tio-enabled" title="Direct link to snp-platform-info-tio-enabled" translate="no">​</a></h4>
+<p>Whether the platform may have SEV-TIO enabled.
+SEV-TIO lets guests share trusted device interfaces, which extends the trust boundary to devices.
+Recommended: keep <code>false</code>.</p>
 <h3 class="anchor anchorTargetStickyNavbar_Vzrq" id="snp-minimum-mitigation-vector"><code>ReferenceValues.snp.*.MinimumMitigationVector</code><a href="#snp-minimum-mitigation-vector" class="hash-link" aria-label="Direct link to snp-minimum-mitigation-vector" title="Direct link to snp-minimum-mitigation-vector" translate="no">​</a></h3>
 <p>The minimum mitigation vector the guest must have during the lifetime of the guest.
 The mitigation vector indicates the mitigation status of specific platform vulnerabilities, compare Section 3.5 of the <a href="https://www.amd.com/content/dam/amd/en/documents/developer/56860.pdf" target="_blank" rel="noopener noreferrer" class="">SEV ABI Spec</a>.
