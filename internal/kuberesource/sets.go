@@ -167,7 +167,7 @@ func OpenSSL() []any {
 									Container().
 										WithName("openssl-backend").
 										WithImage("ghcr.io/edgelesssys/contrast/openssl:latest").
-										WithCommand("/bin/sh", "-c", "openssl s_server -port 443 -Verify 2 -CAfile /contrast/tls-config/mesh-ca.pem -cert /contrast/tls-config/certChain.pem -key /contrast/tls-config/key.pem").
+										WithCommand("/bin/sh", "-c", "openssl s_server -port 443 -Verify 2 -verify_return_error -CAfile /contrast/tls-config/mesh-ca.pem -cert /contrast/tls-config/certChain.pem -key /contrast/tls-config/key.pem").
 										WithPorts(
 											ContainerPort().
 												WithName("https").
