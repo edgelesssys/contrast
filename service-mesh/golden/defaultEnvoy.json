@@ -26,6 +26,13 @@
               "typedConfig": {
                 "@type": "type.googleapis.com/envoy.extensions.transport_sockets.tls.v3.DownstreamTlsContext",
                 "commonTlsContext": {
+                  "tlsParams": {
+                    "tlsMinimumProtocolVersion": "TLSv1_3",
+                    "tlsMaximumProtocolVersion": "TLSv1_3",
+                    "ecdhCurves": [
+                      "X25519MLKEM768"
+                    ]
+                  },
                   "tlsCertificates": [
                     {
                       "certificateChain": {
@@ -128,6 +135,14 @@
               "typedConfig": {
                 "@type": "type.googleapis.com/envoy.extensions.transport_sockets.tls.v3.DownstreamTlsContext",
                 "commonTlsContext": {
+                  "tlsParams": {
+                    "tlsMinimumProtocolVersion": "TLSv1_3",
+                    "tlsMaximumProtocolVersion": "TLSv1_3",
+                    "ecdhCurves": [
+                      "X25519MLKEM768",
+                      "P-384"
+                    ]
+                  },
                   "tlsCertificates": [
                     {
                       "certificateChain": {
