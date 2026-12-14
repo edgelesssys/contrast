@@ -11,7 +11,7 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-func TestPendingKeys(t *testing.T) {
+func TestPending(t *testing.T) {
 	newKey := func(t *testing.T) hpke.PrivateKey {
 		t.Helper()
 		key, err := hpke.MLKEM1024P384().GenerateKey()
@@ -46,15 +46,15 @@ func TestPendingKeys(t *testing.T) {
 		keys.now = func() time.Time { return now }
 
 		keys.Put(id(1), newKey(t))
-		now = now.Add(pendingKeyTTL / 2)
+		now = now.Add(pendingTTL / 2)
 		keys.Put(id(2), newKey(t))
 
-		now = now.Add(pendingKeyTTL / 2)
+		now = now.Add(pendingTTL / 2)
 		_, ok := keys.Take(id(1))
 		require.False(ok, "key must be gone once its TTL elapsed")
 		_, ok = keys.Take(id(2))
 		require.True(ok, "key must be kept until its TTL elapsed")
-		require.Empty(keys.keys)
+		require.Empty(keys.entries)
 	})
 
 	t.Run("size is bounded", func(t *testing.T) {
@@ -66,7 +66,7 @@ func TestPendingKeys(t *testing.T) {
 		keys.Put(id(1), key)
 		keys.Put(id(2), key)
 		keys.Put(id(3), key)
-		require.Len(keys.keys, 2)
+		require.Len(keys.entries, 2)
 
 		_, ok := keys.Take(id(1))
 		require.False(ok, "the oldest key must be dropped first")
@@ -83,7 +83,7 @@ func TestPendingKeys(t *testing.T) {
 
 		require.True(keys.Put(id(1), first))
 		require.False(keys.Put(id(1), second))
-		require.Len(keys.keys, 1)
+		require.Len(keys.entries, 1)
 
 		got, ok := keys.Take(id(1))
 		require.True(ok)
@@ -102,7 +102,7 @@ func TestPendingKeys(t *testing.T) {
 		require.True(ok)
 		require.True(keys.Put(id(1), second), "a nonce whose key was taken must be accepted")
 
-		now = now.Add(pendingKeyTTL)
+		now = now.Add(pendingTTL)
 		require.True(keys.Put(id(1), third), "a nonce whose key expired must be accepted")
 		got, ok := keys.Take(id(1))
 		require.True(ok)
