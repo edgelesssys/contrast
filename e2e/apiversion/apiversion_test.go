@@ -6,6 +6,9 @@
 // test-if: path:coordinator/internal/httpapi
 // test-if: path:coordinator/internal/userapi
 // test-if: path:cli/cmd/set.go
+// test-if: path:coordinator/internal/meshapi
+// test-if: path:coordinator/internal/stateguard
+// test-if: path:initializer
 
 //go:build e2e
 
@@ -17,6 +20,8 @@ import (
 	"encoding/json"
 	"encoding/pem"
 	"flag"
+	"fmt"
+	"net"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -27,6 +32,7 @@ import (
 	"github.com/edgelesssys/contrast/apitypes"
 	apitypesv1 "github.com/edgelesssys/contrast/apitypes/apiv1"
 	"github.com/edgelesssys/contrast/e2e/internal/contrasttest"
+	"github.com/edgelesssys/contrast/internal/constants"
 	"github.com/edgelesssys/contrast/internal/kuberesource"
 	"github.com/edgelesssys/contrast/internal/manifest"
 	"github.com/edgelesssys/contrast/internal/platforms"
@@ -36,7 +42,9 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// TestAPIVersion ensures the SDK speaks both the unversioned API and the versioned API.
+// TestAPIVersion ensures the SDK speaks both the unversioned API and the versioned API,
+// that manifests can be set over the HTTP API, and that a workload whose initializer opts in
+// gets a working mesh certificate over it.
 func TestAPIVersion(t *testing.T) {
 	platform, err := platforms.FromString(contrasttest.Flags.PlatformStr)
 	require.NoError(t, err)
@@ -45,73 +53,25 @@ func TestAPIVersion(t *testing.T) {
 
 	ct := contrasttest.New(t)
 
-	resources := kuberesource.CoordinatorBundle()
-	resources = kuberesource.PatchRuntimeHandlers(resources, runtimeHandler)
-	resources = kuberesource.AddPortForwarders(resources)
-	ct.Init(t, resources)
-
-	require.True(t, t.Run("generate", ct.Generate), "contrast generate needs to succeed for subsequent tests")
-	require.True(t, t.Run("apply", ct.Apply), "Kubernetes resources need to be applied for subsequent tests")
-	require.True(t, t.Run("set", ct.Set), "contrast set needs to succeed for subsequent tests")
-
-	for name, tc := range map[string]struct {
-		apiVersion string
-		configure  func(*sdk.Client) *sdk.Client
-		// wantPaths are the HTTP API endpoints the SDK must request, in order.
-		wantPaths []string
-		// wantTransitionSignature is set if the endpoint reports the latest transition signature.
-		wantTransitionSignature bool
-	}{
-		"unversioned API": {
-			wantPaths: []string{apitypesv1.LegacyAttestPath},
-		},
-		"v1 with a minimum API version": {
-			apiVersion:              apitypesv1.Version,
-			configure:               func(c *sdk.Client) *sdk.Client { return c.WithMinimumAPIVersion(apitypesv1.Version) },
-			wantPaths:               []string{apitypes.CapabilitiesPath, apitypesv1.AttestPath},
-			wantTransitionSignature: true,
-		},
-	} {
-		t.Run(name, func(t *testing.T) {
-			require := require.New(t)
-
-			ctx, cancel := context.WithTimeout(t.Context(), ct.FactorPlatformTimeout(2*time.Minute))
-			t.Cleanup(cancel)
-
-			recorder := &pathRecorder{next: http.DefaultTransport}
-			state, err := ct.AttestViaSDK(ctx, tc.apiVersion, func(c *sdk.Client) *sdk.Client {
-				c = c.WithHTTPClient(&http.Client{Transport: recorder})
-				if tc.configure != nil {
-					c = tc.configure(c)
-				}
-				return c
-			})
-			require.NoError(err)
-
-			assert.Equal(t, tc.wantPaths, recorder.get())
-			require.NotEmpty(state.Manifests)
-			assert.NotEmpty(t, state.RootCA)
-			assert.NotEmpty(t, state.MeshCA)
-			assert.NotEmpty(t, state.LatestTransitionHash)
-			assert.Equal(t, tc.wantTransitionSignature, len(state.LatestTransitionSignature) != 0)
-		})
+	// The initializer needs the opt-in flag, which `contrast generate` doesn't offer, so the test injects it instead.
+	var resources []any
+	for _, resource := range kuberesource.PatchRuntimeHandlers(kuberesource.OpenSSL(), runtimeHandler) {
+		initializer := kuberesource.Initializer("coordinator-ready."+ct.Namespace, kuberesource.MemoryProfileFull).
+			WithArgs("--minimum-api-version", "v1")
+		if !ct.DoNotUseCollateralProxy {
+			initializer.WithEnv(kuberesource.NewEnvVar(constants.CollateralProxyEnvVar, kuberesource.CollateralProxyDefaultService))
+		}
+		resource, err := kuberesource.AddInitializer(resource, initializer)
+		require.NoError(t, err)
+		resources = append(resources, resource)
 	}
-}
-
-func TestSetManifestV1(t *testing.T) {
-	platform, err := platforms.FromString(contrasttest.Flags.PlatformStr)
-	require.NoError(t, err)
-	runtimeHandler, err := manifest.RuntimeHandler(platform)
-	require.NoError(t, err)
-
-	ct := contrasttest.New(t)
-
-	resources := kuberesource.CoordinatorBundle()
-	resources = kuberesource.PatchRuntimeHandlers(resources, runtimeHandler)
+	resources = append(resources, kuberesource.PatchRuntimeHandlers(kuberesource.CoordinatorBundle(), runtimeHandler)...)
 	resources = kuberesource.AddPortForwarders(resources)
 	ct.Init(t, resources)
 
-	require.True(t, t.Run("generate", ct.Generate), "contrast generate needs to succeed for subsequent tests")
+	require.True(t, t.Run("generate", func(t *testing.T) {
+		require.NoError(t, ct.RunGenerate(t.Context(), "--skip-initializer"))
+	}), "contrast generate needs to succeed for subsequent tests")
 	require.True(t, t.Run("apply", ct.Apply), "Kubernetes resources need to be applied for subsequent tests")
 
 	expectedManifest, err := os.ReadFile(ct.ManifestPath())
@@ -161,6 +121,71 @@ func TestSetManifestV1(t *testing.T) {
 		require.NoError(err)
 		require.NotEmpty(seed)
 	}), "setting the initial manifest needs to succeed for subsequent tests")
+
+	for name, tc := range map[string]struct {
+		apiVersion string
+		configure  func(*sdk.Client) *sdk.Client
+		// wantPaths are the HTTP API endpoints the SDK must request, in order.
+		wantPaths []string
+		// wantTransitionSignature is set if the endpoint reports the latest transition signature.
+		wantTransitionSignature bool
+	}{
+		"unversioned API": {
+			wantPaths: []string{apitypesv1.LegacyAttestPath},
+		},
+		"v1 with a minimum API version": {
+			apiVersion:              apitypesv1.Version,
+			configure:               func(c *sdk.Client) *sdk.Client { return c.WithMinimumAPIVersion(apitypesv1.Version) },
+			wantPaths:               []string{apitypes.CapabilitiesPath, apitypesv1.AttestPath},
+			wantTransitionSignature: true,
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			require := require.New(t)
+
+			ctx, cancel := context.WithTimeout(t.Context(), ct.FactorPlatformTimeout(2*time.Minute))
+			t.Cleanup(cancel)
+
+			recorder := &pathRecorder{next: http.DefaultTransport}
+			state, err := ct.AttestViaSDK(ctx, tc.apiVersion, func(c *sdk.Client) *sdk.Client {
+				c = c.WithHTTPClient(&http.Client{Transport: recorder})
+				if tc.configure != nil {
+					c = tc.configure(c)
+				}
+				return c
+			})
+			require.NoError(err)
+
+			assert.Equal(t, tc.wantPaths, recorder.get())
+			require.NotEmpty(state.Manifests)
+			assert.NotEmpty(t, state.RootCA)
+			assert.NotEmpty(t, state.MeshCA)
+			assert.NotEmpty(t, state.LatestTransitionHash)
+			assert.Equal(t, tc.wantTransitionSignature, len(state.LatestTransitionSignature) != 0)
+		})
+	}
+
+	// The manifest update rotates the mesh CA, so the workloads must get their certificates before it.
+	t.Run("mesh certificate", func(t *testing.T) {
+		ctx, cancel := context.WithTimeout(t.Context(), ct.FactorPlatformTimeout(5*time.Minute))
+		t.Cleanup(cancel)
+		require.NoError(t, ct.Kubeclient.WaitForDeployment(ctx, ct.Namespace, "openssl-backend"))
+		require.NoError(t, ct.Kubeclient.WaitForDeployment(ctx, ct.Namespace, "openssl-frontend"))
+
+		t.Run("initializer used HTTP", func(t *testing.T) {
+			// Only the gRPC API delivers the root CA certificate.
+			_, stderr, err := ct.Kubeclient.ExecDeployment(ctx, ct.Namespace, "openssl-frontend", []string{"/bin/sh", "-c", "test -s /contrast/tls-config/mesh-ca.pem && test ! -e /contrast/tls-config/coordinator-root-ca.pem"})
+			require.NoError(t, err, "stderr: %q", stderr)
+		})
+
+		t.Run("peers accept certificates", func(t *testing.T) {
+			// TLS 1.2 verifies the client certificate before the client finishes the handshake, so s_client fails if the backend rejects it.
+			backendConnection := net.JoinHostPort(ct.Kubeclient.FirstPodIP(ctx, t, ct.Namespace, "openssl-backend"), "443")
+			cmd := fmt.Sprintf("openssl s_client -tls1_2 -connect %s -verify_return_error -x509_strict -CAfile /contrast/tls-config/mesh-ca.pem -cert /contrast/tls-config/certChain.pem -key /contrast/tls-config/key.pem </dev/null", backendConnection)
+			stdout, stderr, err := ct.Kubeclient.ExecDeployment(ctx, ct.Namespace, "openssl-frontend", []string{"/bin/sh", "-c", cmd})
+			require.NoError(t, err, "stdout: %q\nstderr: %q", stdout, stderr)
+		})
+	})
 
 	t.Run("update manifest", func(t *testing.T) {
 		require := require.New(t)
