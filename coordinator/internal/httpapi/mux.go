@@ -12,7 +12,7 @@ import (
 )
 
 // NewMux returns the handler serving all endpoints of the Coordinator's HTTP API.
-func NewMux(issuer atls.Issuer, guard StateGuard, userAPI ManifestSetter) *http.ServeMux {
+func NewMux(issuer atls.Issuer, guard StateGuard, userAPI ManifestSetter, meshAPI EvidenceValidator) *http.ServeMux {
 	capabilities := NewCapabilitiesHandler()
 	pendingKeys := NewPendingKeys()
 
@@ -35,6 +35,10 @@ func NewMux(issuer atls.Issuer, guard StateGuard, userAPI ManifestSetter) *http.
 		StateGuard:         guard,
 		UserAPI:            userAPI,
 		CapabilitiesDigest: capabilities.Digest(),
+	}})
+	mux.Handle(apitypesv1.MeshCertPath, &APIVersionGate{Version: 1, StateGuard: guard, Next: &MeshCertHandler{
+		Validator: meshAPI,
+		Nonces:    NewNonces(),
 	}})
 	return mux
 }

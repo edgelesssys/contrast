@@ -232,7 +232,7 @@ func TestSetManifestHandler(t *testing.T) {
 
 			guard := newTestStateGuard()
 			issuer := &stubIssuer{oid: asn1.ObjectIdentifier{1, 2, 3}}
-			srv := httptest.NewServer(NewMux(issuer, guard, userapiserver.New(slog.Default(), guard, nil)))
+			srv := httptest.NewServer(NewMux(issuer, guard, userapiserver.New(slog.Default(), guard, nil), nil))
 			t.Cleanup(srv.Close)
 
 			for _, setup := range tc.setup {
