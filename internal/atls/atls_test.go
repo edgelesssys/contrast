@@ -353,6 +353,44 @@ func TestUniqueKeys(t *testing.T) {
 	require.Len(serverCerts, n)
 }
 
+func TestKeyExchange(t *testing.T) {
+	for _, peer := range []string{"default", "client", "server"} {
+		t.Run(peer, func(t *testing.T) {
+			ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+			defer cancel()
+			client, err := CreateAttestationClientTLSConfig(ctx, nil, nil, nil)
+			require.NoError(t, err)
+			server, err := CreateAttestationServerTLSConfig(nil, nil, NoMetrics).GetConfigForClient(&tls.ClientHelloInfo{})
+			require.NoError(t, err)
+
+			// Relax only one peer at a time to check that each independently rejects fallback.
+			alternatives := []tls.CurveID{tls.X25519, tls.CurveP256, tls.CurveP384, tls.CurveP521, tls.X25519MLKEM768, tls.SecP256r1MLKEM768}
+			switch peer {
+			case "client":
+				client.CurvePreferences = alternatives
+			case "server":
+				server.CurvePreferences = alternatives
+			}
+
+			a, b := socketPair(t)
+			defer a.Close()
+			defer b.Close()
+			conn := tls.Client(a, client)
+			serverErr := make(chan error, 1)
+			go func() { serverErr <- tls.Server(b, server).HandshakeContext(ctx) }()
+			err = conn.HandshakeContext(ctx)
+			if peer == "default" {
+				require.NoError(t, err)
+				require.NoError(t, <-serverErr)
+				require.Equal(t, tls.SecP384r1MLKEM1024, conn.ConnectionState().CurveID)
+			} else {
+				require.Error(t, err)
+				require.ErrorContains(t, <-serverErr, "no key exchanges")
+			}
+		})
+	}
+}
+
 type stubIssuer struct{}
 
 func (stubIssuer) Issue(context.Context, [64]byte) ([]byte, error) {
