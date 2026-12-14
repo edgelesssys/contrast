@@ -29,6 +29,7 @@ import (
 	"github.com/prometheus/common/model"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	applyappsv1 "k8s.io/client-go/applyconfigurations/apps/v1"
 )
 
 // TestIngressEgress tests that the ingress and egress proxies work as configured.
@@ -41,6 +42,22 @@ func TestIngressEgress(t *testing.T) {
 	require.NoError(t, err)
 
 	resources := kuberesource.Emojivoto(kuberesource.ServiceMeshIngressEgress)
+
+	// Emojivoto's curl is too old for hybrid key exchange. Add another container
+	// with a recent curl from which we can initiate connections to peers, while still
+	// testing the web pod's configuration.
+	const curlContainer = "curl"
+	for _, resource := range resources {
+		if deployment, ok := resource.(*applyappsv1.DeploymentApplyConfiguration); ok && *deployment.Name == "web" {
+			deployment.Spec.Template.Spec.WithContainers(kuberesource.Container().
+				WithName(curlContainer).
+				WithImage("quay.io/curl/curl:8.24.0@sha256:7e4453d5b75226300a567e6b7b865d8c0da503d1550bbf5cd57849d69c8d9d4c").
+				WithCommand("sleep", "inf").
+				// The initializer writes key.pem as root with mode 0400.
+				WithSecurityContext(kuberesource.SecurityContext().WithRunAsUser(0)).
+				WithResources(kuberesource.ResourceRequirements().WithMemoryLimitAndRequest(32)))
+		}
+	}
 
 	coordinator := kuberesource.CoordinatorBundle()
 
@@ -131,13 +148,13 @@ func TestIngressEgress(t *testing.T) {
 		// because we're running the commands on a pod with enabled proxy.
 
 		argv := []string{"curl", "-sS", "--cacert", "/contrast/tls-config/mesh-ca.pem", fmt.Sprintf("https://%s/metrics", emojiConnection)}
-		stdout, stderr, err := c.Exec(ctx, ct.Namespace, webPods[0].Name, argv)
+		stdout, stderr, err := c.ExecContainer(ctx, ct.Namespace, webPods[0].Name, curlContainer, argv)
 		require.Error(err, "Expected call without client certificate to fail.\nstdout: %s\nstderr: %q", stdout, stderr)
 
 		ctxForCurl, cancel := context.WithTimeout(ctx, 20*time.Second)
 		t.Cleanup(cancel)
 		argv = append(argv, "--cert", "/contrast/tls-config/certChain.pem", "--key", "/contrast/tls-config/key.pem")
-		stdout, stderr, err = c.ExecRetry(ctxForCurl, ct.Namespace, webPods[0].Name, "web-svc", argv, 5*time.Second)
+		stdout, stderr, err = c.ExecRetry(ctxForCurl, ct.Namespace, webPods[0].Name, curlContainer, argv, 5*time.Second)
 		require.NoError(err, "Expected call with client certificate to succeed.\nstdout: %s\nstderr: %q", stdout, stderr)
 	})
 
