@@ -72,7 +72,7 @@ type stateGuard interface {
 
 // NewTransitEngineAPI sets up the transit engine API with a provided stateGuard.
 func NewTransitEngineAPI(guard stateGuard, logger *slog.Logger) (*http.Server, error) {
-	privKeyAPI, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	privKeyAPI, err := ecdsa.GenerateKey(elliptic.P384(), rand.Reader)
 	if err != nil {
 		return nil, fmt.Errorf("failed creating transit engine API private key")
 	}
@@ -86,9 +86,10 @@ func NewTransitEngineAPI(guard stateGuard, logger *slog.Logger) (*http.Server, e
 					return nil, fmt.Errorf("getting state: %w", err)
 				}
 				return &tls.Config{
-					ClientCAs:  state.CA().GetMeshCACertPool(),
-					ClientAuth: tls.RequireAndVerifyClientCert,
-					MinVersion: tls.VersionTLS12,
+					ClientCAs:        state.CA().GetMeshCACertPool(),
+					ClientAuth:       tls.RequireAndVerifyClientCert,
+					MinVersion:       tls.VersionTLS13,
+					CurvePreferences: []tls.CurveID{tls.SecP384r1MLKEM1024},
 					GetCertificate: func(_ *tls.ClientHelloInfo) (*tls.Certificate, error) {
 						return getCertificate(privKeyAPI, guard)
 					},
