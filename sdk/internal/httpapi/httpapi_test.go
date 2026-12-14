@@ -203,3 +203,23 @@ func TestDoJSONInterruptedResponse(t *testing.T) {
 		})
 	}
 }
+
+// TestDoHeaders ensures request headers are sent, and response headers are returned also for failed requests.
+func TestDoHeaders(t *testing.T) {
+	var gotHeader string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		gotHeader = r.Header.Get("Authorization")
+		w.Header().Set("WWW-Authenticate", "challenge")
+		w.WriteHeader(http.StatusUnauthorized)
+		_, _ = w.Write([]byte(`{}`))
+	}))
+	t.Cleanup(srv.Close)
+
+	c := &Client{HTTPClient: srv.Client(), BaseURL: srv.URL, Log: slog.New(slog.DiscardHandler)}
+	_, header, err := c.Do(t.Context(), http.MethodPost, "/v1/mesh/cert", http.Header{"Authorization": {"response"}}, nil)
+
+	var apiErr *apitypes.APIError
+	require.ErrorAs(t, err, &apiErr)
+	assert.Equal(t, "response", gotHeader)
+	assert.Equal(t, "challenge", header.Get("WWW-Authenticate"))
+}
