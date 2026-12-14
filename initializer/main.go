@@ -15,17 +15,21 @@ import (
 	"fmt"
 	"log/slog"
 	"net"
+	"net/http"
 	"os"
 	"os/signal"
 	"syscall"
 	"time"
 
+	"github.com/edgelesssys/contrast/apitypes"
 	"github.com/edgelesssys/contrast/internal/atls"
 	"github.com/edgelesssys/contrast/internal/atls/issuer"
 	"github.com/edgelesssys/contrast/internal/defaultdeny"
 	"github.com/edgelesssys/contrast/internal/grpc/dialer"
 	"github.com/edgelesssys/contrast/internal/logger"
 	"github.com/edgelesssys/contrast/internal/meshapi"
+	"github.com/edgelesssys/contrast/sdk"
+	"github.com/edgelesssys/contrast/sdk/apiv1"
 
 	"github.com/edgelesssys/contrast/internal/constants"
 	"github.com/spf13/cobra"
@@ -110,7 +114,43 @@ func run(cmd *cobra.Command, _ []string) (retErr error) {
 		return fmt.Errorf("creating issuer: %w", err)
 	}
 
+	cryptsetupDevicePath := os.Getenv("CRYPTSETUP_DEVICE")
+	useHTTP := os.Getenv(constants.MeshCertHTTPEnvVar) != ""
+	if useHTTP && cryptsetupDevicePath != "" {
+		log.Warn(fmt.Sprintf("%s and CRYPTSETUP_DEVICE set, but encrypted volumes need the workload secret, which the HTTP API doesn't deliver, using gRPC", constants.MeshCertHTTPEnvVar))
+		useHTTP = false
+	}
+	var sdkClient *sdk.Client
+	if useHTTP {
+		sdkClient = sdk.New("http://" + net.JoinHostPort(coordinatorHostname, apitypes.Port)).
+			WithHTTPClient(&http.Client{Timeout: constants.ATLSClientConnectTimeout}).
+			WithSlog(log)
+	}
+
 	requestCert := func() (*meshapi.NewMeshCertResponse, error) {
+		if useHTTP {
+			version, err := sdkClient.NegotiateAPIVersion(ctx)
+			apiErr, isAPIErr := errors.AsType[*apitypes.APIError](err)
+			switch {
+			case err == nil:
+				switch version {
+				case apiv1.Version:
+					result, err := sdkClient.V1().NewMeshCert(ctx, issuer, privKey)
+					if err != nil {
+						return nil, fmt.Errorf("calling /v1/mesh/cert: %w", err)
+					}
+					log.Info("Received the mesh certificate over HTTP, which delivers neither the workload secret nor the root CA certificate")
+					return &meshapi.NewMeshCertResponse{MeshCACert: result.MeshCACert, CertChain: result.CertChain}, nil
+				default:
+					log.Warn("Mesh certificates over HTTP aren't implemented for the negotiated API version, using gRPC", "version", version)
+				}
+			case errors.Is(err, sdk.ErrNoCommonAPIVersion) || isAPIErr && apiErr.StatusCode == http.StatusNotFound:
+				log.Warn("Coordinator doesn't offer HTTP API v1, using gRPC", "err", err)
+			default:
+				return nil, fmt.Errorf("negotiating API version: %w", err)
+			}
+		}
+
 		// Supply a nil validator as there's no trustworthy manifest here to
 		// derive one from. Also the mesh CA, root CA and workload secret all come
 		// from this one response, so a pod answered by an impersonator ends
@@ -179,9 +219,11 @@ func run(cmd *cobra.Command, _ []string) (retErr error) {
 	if err != nil {
 		return fmt.Errorf("writing key.pem: %w", err)
 	}
-	err = os.WriteFile("/contrast/tls-config/coordinator-root-ca.pem", resp.RootCACert, 0o444)
-	if err != nil {
-		return fmt.Errorf("writing coordinator-root-ca.pem: %w", err)
+	if len(resp.RootCACert) > 0 {
+		err = os.WriteFile("/contrast/tls-config/coordinator-root-ca.pem", resp.RootCACert, 0o444)
+		if err != nil {
+			return fmt.Errorf("writing coordinator-root-ca.pem: %w", err)
+		}
 	}
 
 	if len(resp.WorkloadSecret) > 0 {
@@ -191,7 +233,6 @@ func run(cmd *cobra.Command, _ []string) (retErr error) {
 		}
 	}
 
-	cryptsetupDevicePath := os.Getenv("CRYPTSETUP_DEVICE")
 	if cryptsetupDevicePath != "" {
 		log.Info("Setting up encrypted mount")
 		flags := &cryptsetupFlags{
