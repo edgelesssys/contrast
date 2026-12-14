@@ -351,6 +351,9 @@ func ingressListener(name string, listenPort uint16, requireClientCertificate bo
 func upstreamTLSTransportSocket() (*envoyCoreV3.TransportSocket, error) {
 	tls := &envoyTLSV3.UpstreamTlsContext{
 		CommonTlsContext: &envoyTLSV3.CommonTlsContext{
+			TlsParams: &envoyTLSV3.TlsParameters{
+				TlsMaximumProtocolVersion: envoyTLSV3.TlsParameters_TLSv1_3,
+			},
 			TlsCertificates: []*envoyTLSV3.TlsCertificate{
 				{
 					PrivateKey: &envoyCoreV3.DataSource{
