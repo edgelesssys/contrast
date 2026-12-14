@@ -6,6 +6,7 @@ package stateguard
 import (
 	"context"
 	"crypto/tls"
+	"encoding/asn1"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -122,4 +123,30 @@ type AuthInfo struct {
 // SetReport takes the validated report and attaches it to the [AuthInfo].
 func (a *AuthInfo) SetReport(report attestation.Report) {
 	a.Report = report
+}
+
+// ErrInvalidEvidence is returned by [Credentials.ValidateEvidence] if the evidence doesn't validate against the manifest.
+var ErrInvalidEvidence = errors.New("invalid evidence")
+
+// ValidateEvidence validates an attestation document outside of an aTLS handshake, against the manifest of the latest state.
+//
+// It returns the state the evidence was validated against, and the validated report.
+// Errors of getting the state, for example [ErrNoState], remain detectable with [errors.Is], and a failed validation is wrapped in [ErrInvalidEvidence].
+func (c *Credentials) ValidateEvidence(ctx context.Context, oid asn1.ObjectIdentifier, attDoc, reportData []byte) (*State, attestation.Report, error) {
+	state, err := c.getState(ctx)
+	if err != nil {
+		return nil, nil, fmt.Errorf("getting state: %w", err)
+	}
+
+	var authInfo AuthInfo
+	validator, err := state.Manifest().Validator(c.logger, c.kdsGetter, &authInfo)
+	if err != nil {
+		return nil, nil, fmt.Errorf("creating validator from manifest: %w", err)
+	}
+
+	if err := validator.Validate(ctx, oid, attDoc, reportData); err != nil {
+		c.attestationFailuresCounter.Inc()
+		return nil, nil, fmt.Errorf("%w: %w", ErrInvalidEvidence, err)
+	}
+	return state, authInfo.Report, nil
 }
