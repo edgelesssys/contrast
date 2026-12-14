@@ -73,6 +73,7 @@ func CreateAttestationClientTLSConfig(ctx context.Context, issuer Issuer, valida
 		GetClientCertificate: clientConn.getCertificate, // use custom certificate for mutual aTLS connections
 		InsecureSkipVerify:   true,                      // disable default verification because we use our own verify func
 		MinVersion:           tls.VersionTLS13,
+		CurvePreferences:     []tls.CurveID{tls.SecP384r1MLKEM1024},
 		NextProtos: []string{
 			encodeNonceToNextProtos(clientNonce),
 			"h2", // grpc-go requires us to advertise HTTP/2 (h2) over ALPN
@@ -124,6 +125,7 @@ func getATLSConfigForClientFunc(issuer Issuer, validator validators.Validator, a
 		cfg := &tls.Config{
 			GetCertificate:         serverConn.getCertificate,
 			MinVersion:             tls.VersionTLS13,
+			CurvePreferences:       []tls.CurveID{tls.SecP384r1MLKEM1024},
 			ClientAuth:             tls.RequestClientCert, // request client certificate but don't require it
 			NextProtos:             []string{"h2"},        // grpc-go requires us to advertise HTTP/2 (h2) over ALPN
 			SessionTicketsDisabled: true,
