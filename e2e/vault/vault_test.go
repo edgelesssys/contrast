@@ -176,7 +176,7 @@ func TestVault(t *testing.T) {
 
 		stdOut, stdErr, err := runVaultScript(ctx, `
 bao auth enable cert
-bao write auth/cert/certs/coordinator display_name=coordinator policies=contrast certificate=@/contrast/tls-config/coordinator-root-ca.pem
+bao write auth/cert/certs/coordinator display_name=coordinator policies=contrast certificate=@/contrast/tls-config/mesh-ca.pem
 bao policy write contrast - <<EOF
 path "kv/*"
 {
