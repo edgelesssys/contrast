@@ -252,17 +252,19 @@ These are all the changes you need to make to your deployment files.
 
 ## 2. Install the Contrast runtime
 
-Next, install the Contrast runtime in your cluster which will be used when setting up CVMs on nodes.
+Save the runtime manifest outside `resources/` so you can remove the same runtime version later.
 
 <Tabs queryString="platform">
 <TabItem value="metal-qemu-snp" label="Bare metal (SEV-SNP)">
 ```sh
-kubectl apply -f https://github.com/edgelesssys/contrast/releases/latest/download/runtime-metal-qemu-snp.yml
+curl -fL https://github.com/edgelesssys/contrast/releases/latest/download/runtime-metal-qemu-snp.yml -o runtime.yml &&
+  kubectl apply -f runtime.yml
 ```
 </TabItem>
 <TabItem value="metal-qemu-tdx" label="Bare metal (TDX)">
 ```sh
-kubectl apply -f https://github.com/edgelesssys/contrast/releases/latest/download/runtime-metal-qemu-tdx.yml
+curl -fL https://github.com/edgelesssys/contrast/releases/latest/download/runtime-metal-qemu-tdx.yml -o runtime.yml &&
+  kubectl apply -f runtime.yml
 ```
 </TabItem>
 </Tabs>
@@ -605,17 +607,67 @@ curl --cacert ./mesh-ca.pem "https://${frontendIP}:443"
 
 This should return the HTML content of the web frontend.
 
-# Optional: Cleanup
+## Optional: Cleanup
 
-You can clean-up your deployment with:
+Delete the demo and Coordinator from the deployment namespace:
 
-```bash
-kubectl delete namespace contrast-emojivoto
+```sh
+kubectl delete -f resources/
 ```
 
-and the contrast runtime with:
+Stop here if the runtime or its namespace is shared.
 
-```bash
-kubectl delete namespace contrast-system
+If you changed the runtime namespace, replace `contrast-system` with that namespace.
+List the installer pods and note the `NODE` for each one:
+
+```sh
+kubectl get pods -n contrast-system -o custom-columns=POD:.metadata.name,NODE:.spec.nodeName
 ```
-<!-- TODO(sespiros): This leaves files under /opt/edgeless and containerd config fragments that also need cleanup -->
+
+If the query fails or lists no nodes, stop here.
+Otherwise, delete the runtime:
+
+```sh
+kubectl delete -f runtime.yml
+```
+
+On each listed node, replace `<runtime>` with the `RuntimeClass` name from `runtime.yml`.
+
+<Tabs queryString="k8s-distro">
+<TabItem value="k3s" label="K3s">
+
+On server nodes, use `k3s.service` instead of `k3s-agent.service`.
+
+```sh
+sudo rm "/var/lib/rancher/k3s/agent/etc/containerd/config-v3.toml.d/<runtime>.toml"
+sudo systemctl restart k3s-agent.service
+```
+
+</TabItem>
+<TabItem value="rke2" label="RKE2">
+
+On server nodes, use `rke2-server.service` instead of `rke2-agent.service`.
+
+```sh
+sudo rm "/var/lib/rancher/rke2/agent/etc/containerd/config-v3.toml.d/<runtime>.toml"
+sudo systemctl restart rke2-agent.service
+```
+
+</TabItem>
+<TabItem value="generic" label="Generic">
+
+Adjust the path and service to match your [cluster setup](../howto/cluster-setup/bare-metal.md).
+
+```sh
+sudo rm "/etc/containerd/config.toml.d/<runtime>.toml"
+sudo systemctl restart containerd.service
+```
+
+</TabItem>
+</Tabs>
+
+After the service restarts, remove the runtime files:
+
+```sh
+sudo rm -r "/opt/edgeless/<runtime>"
+```
