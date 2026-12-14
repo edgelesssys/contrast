@@ -26,6 +26,7 @@ func TestAPIErrorWireFormat(t *testing.T) {
 func TestErrorCodeValues(t *testing.T) {
 	for code, want := range map[ErrorCode]string{
 		ErrorCodeInvalidArgument:  "invalid_argument",
+		ErrorCodeUnauthenticated:  "unauthenticated",
 		ErrorCodeInvalidSignature: "invalid_signature",
 		ErrorCodePermissionDenied: "permission_denied",
 		ErrorCodeNoManifest:       "no_manifest",
