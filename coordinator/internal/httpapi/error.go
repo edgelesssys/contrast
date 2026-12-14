@@ -34,6 +34,8 @@ func errorCode(err error, statusCode int) apitypes.ErrorCode {
 	}
 
 	switch {
+	case statusCode == http.StatusUnauthorized:
+		return apitypes.ErrorCodeUnauthenticated
 	case statusCode == http.StatusForbidden:
 		return apitypes.ErrorCodePermissionDenied
 	case statusCode >= 400 && statusCode < 500:
@@ -45,7 +47,7 @@ func errorCode(err error, statusCode int) apitypes.ErrorCode {
 
 // errorMessage returns the message of err to report to HTTP API clients.
 //
-// Errors of the gRPC UserAPI, which some endpoints share their logic with, are stripped of their gRPC framing,
+// Errors of the gRPC UserAPI and Mesh API, which some endpoints share their logic with, are stripped of their gRPC framing,
 // as they didn't travel over gRPC.
 func errorMessage(err error) string {
 	if s, ok := status.FromError(err); ok {
@@ -54,7 +56,7 @@ func errorMessage(err error) string {
 	return err.Error()
 }
 
-// httpStatusFromGRPC maps the gRPC status of an error of the UserAPI to the HTTP status code reported for it,
+// httpStatusFromGRPC maps the gRPC status of an error of the UserAPI or Mesh API to the HTTP status code reported for it,
 // as documented on the [apitypes.ErrorCode] the error maps to.
 func httpStatusFromGRPC(err error) int {
 	if errors.Is(err, userapi.ErrAPIVersionTooOld) {
