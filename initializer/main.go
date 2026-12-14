@@ -15,17 +15,21 @@ import (
 	"fmt"
 	"log/slog"
 	"net"
+	"net/http"
 	"os"
 	"os/signal"
 	"syscall"
 	"time"
 
+	"github.com/edgelesssys/contrast/apitypes"
 	"github.com/edgelesssys/contrast/internal/atls"
 	"github.com/edgelesssys/contrast/internal/atls/issuer"
 	"github.com/edgelesssys/contrast/internal/defaultdeny"
 	"github.com/edgelesssys/contrast/internal/grpc/dialer"
 	"github.com/edgelesssys/contrast/internal/logger"
 	"github.com/edgelesssys/contrast/internal/meshapi"
+	"github.com/edgelesssys/contrast/sdk"
+	"github.com/edgelesssys/contrast/sdk/apiv1"
 
 	"github.com/edgelesssys/contrast/internal/constants"
 	"github.com/spf13/cobra"
@@ -58,6 +62,8 @@ func newRootCmd() *cobra.Command {
 		Version:          constants.Version,
 	}
 	root.InitDefaultVersionFlag()
+	root.Flags().String("minimum-api-version", "", "oldest Coordinator HTTP API version to accept, for example v1; requests the mesh certificate over HTTP")
+	must(root.Flags().MarkHidden("minimum-api-version"))
 	root.AddCommand(
 		NewCryptsetupCmd(),
 		NewReportCmd(),
@@ -96,6 +102,16 @@ func run(cmd *cobra.Command, _ []string) (retErr error) {
 		return errors.New("COORDINATOR_HOST not set")
 	}
 
+	minimumAPIVersion, err := cmd.Flags().GetString("minimum-api-version")
+	if err != nil {
+		return fmt.Errorf("getting minimum-api-version flag: %w", err)
+	}
+	if minimumAPIVersion != "" {
+		if _, err := apitypes.ParseAPIVersion(minimumAPIVersion); err != nil {
+			return fmt.Errorf("invalid minimum-api-version: %w", err)
+		}
+	}
+
 	ctx := cmd.Context()
 	ctx, cancel := signal.NotifyContext(ctx, syscall.SIGTERM, syscall.SIGINT)
 	defer cancel()
@@ -110,7 +126,37 @@ func run(cmd *cobra.Command, _ []string) (retErr error) {
 		return fmt.Errorf("creating issuer: %w", err)
 	}
 
+	cryptsetupDevicePath := os.Getenv("CRYPTSETUP_DEVICE")
+	var sdkClient *sdk.Client
+	if minimumAPIVersion != "" {
+		if cryptsetupDevicePath != "" {
+			return errors.New("--minimum-api-version and CRYPTSETUP_DEVICE are incompatible: encrypted volumes need the workload secret, which the HTTP API doesn't deliver")
+		}
+		sdkClient = sdk.New("http://" + net.JoinHostPort(coordinatorHostname, apitypes.Port)).
+			WithHTTPClient(&http.Client{Timeout: constants.ATLSClientConnectTimeout}).
+			WithMinimumAPIVersion(minimumAPIVersion).
+			WithSlog(log)
+	}
+
 	requestCert := func() (*meshapi.NewMeshCertResponse, error) {
+		if sdkClient != nil {
+			version, err := sdkClient.NegotiateAPIVersion(ctx)
+			if err != nil {
+				return nil, fmt.Errorf("negotiating API version: %w", err)
+			}
+			switch version {
+			case apiv1.Version:
+				result, err := sdkClient.V1().NewMeshCert(ctx, issuer, privKey)
+				if err != nil {
+					return nil, fmt.Errorf("calling /v1/mesh/cert: %w", err)
+				}
+				log.Info("Received the mesh certificate over HTTP, which delivers neither the workload secret nor the root CA certificate")
+				return &meshapi.NewMeshCertResponse{MeshCACert: result.MeshCACert, CertChain: result.CertChain}, nil
+			default:
+				return nil, fmt.Errorf("requesting a mesh certificate isn't implemented for API version %q", version)
+			}
+		}
+
 		// Supply a nil validator as there's no trustworthy manifest here to
 		// derive one from. Also the mesh CA, root CA and workload secret all come
 		// from this one response, so a pod answered by an impersonator ends
@@ -179,9 +225,11 @@ func run(cmd *cobra.Command, _ []string) (retErr error) {
 	if err != nil {
 		return fmt.Errorf("writing key.pem: %w", err)
 	}
-	err = os.WriteFile("/contrast/tls-config/coordinator-root-ca.pem", resp.RootCACert, 0o444)
-	if err != nil {
-		return fmt.Errorf("writing coordinator-root-ca.pem: %w", err)
+	if len(resp.RootCACert) > 0 {
+		err = os.WriteFile("/contrast/tls-config/coordinator-root-ca.pem", resp.RootCACert, 0o444)
+		if err != nil {
+			return fmt.Errorf("writing coordinator-root-ca.pem: %w", err)
+		}
 	}
 
 	if len(resp.WorkloadSecret) > 0 {
@@ -191,7 +239,6 @@ func run(cmd *cobra.Command, _ []string) (retErr error) {
 		}
 	}
 
-	cryptsetupDevicePath := os.Getenv("CRYPTSETUP_DEVICE")
 	if cryptsetupDevicePath != "" {
 		log.Info("Setting up encrypted mount")
 		flags := &cryptsetupFlags{
