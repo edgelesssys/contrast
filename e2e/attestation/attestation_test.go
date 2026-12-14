@@ -191,7 +191,7 @@ func TestAttestation(t *testing.T) {
 				validator, err := m.CoordinatorValidator(logger, cache)
 				require.NoError(err)
 
-				key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+				key, err := ecdsa.GenerateKey(elliptic.P384(), rand.Reader)
 				require.NoError(err)
 				cfg, err := atls.CreateAttestationClientTLSConfig(ctx, nil, validator, key)
 				require.NoError(err)

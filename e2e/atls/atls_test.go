@@ -198,7 +198,7 @@ func TestATLS(t *testing.T) {
 		t.Cleanup(cancel)
 
 		assert.NoError(ct.Kubeclient.WithForwardedPort(ctx, ct.Namespace, "port-forwarder-coordinator", userapi.Port, func(addr string) error {
-			privKey, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+			privKey, err := ecdsa.GenerateKey(elliptic.P384(), rand.Reader)
 			require.NoError(err)
 			cfg, err := atls.CreateAttestationClientTLSConfig(ctx, nil, nil, privKey)
 			if err != nil {
@@ -227,7 +227,7 @@ func TestATLS(t *testing.T) {
 		t.Cleanup(cancel)
 
 		assert.NoError(ct.Kubeclient.WithForwardedPort(ctx, ct.Namespace, "port-forwarder-coordinator", "1313", func(addr string) error {
-			privKey, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+			privKey, err := ecdsa.GenerateKey(elliptic.P384(), rand.Reader)
 			require.NoError(err)
 			cfg, err := atls.CreateAttestationClientTLSConfig(ctx, nil, nil, privKey)
 			if err != nil {
