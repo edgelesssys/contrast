@@ -14,6 +14,11 @@ all workloads which have a specified configuration. The service mesh container f
 sets up `iptables` rules based on its configuration and then starts
 [Envoy](https://www.envoyproxy.io/) for TLS origination and termination.
 
+Envoy requires TLS 1.3 for all TLS connections.
+Egress and ingress with client authentication require the hybrid key exchange group `X25519MLKEM768`.
+On ingress ports without client authentication, Envoy prefers `X25519MLKEM768` but also accepts `P-384` for compatibility.
+Connections that negotiate `P-384` lack post-quantum protection and are subject to [harvest now, decrypt later](https://en.wikipedia.org/wiki/Harvest_now,_decrypt_later) attacks.
+
 ## Service mesh startup enforcement
 
 Since Contrast doesn't yet enforce the order in which the containers are started
