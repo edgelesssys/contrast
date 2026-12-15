@@ -11,6 +11,7 @@ import (
 	"fmt"
 	"log/slog"
 	"net"
+	"slices"
 
 	"github.com/edgelesssys/contrast/coordinator/internal/stateguard"
 	"github.com/edgelesssys/contrast/internal/manifest"
@@ -73,11 +74,12 @@ func (i *Server) NewMeshCert(ctx context.Context, _ *meshapi.NewMeshCertRequest)
 	if !ok {
 		return nil, status.Errorf(codes.PermissionDenied, "policy hash %s not found in manifest", hostData)
 	}
-	dnsNames := entry.SANs
 
+	var peerHost []string
 	if host, _, err := net.SplitHostPort(p.Addr.String()); err == nil {
-		dnsNames = append(dnsNames, host)
+		peerHost = append(peerHost, host)
 	}
+	dnsNames := slices.Concat(entry.SANs, peerHost)
 
 	peerPubKey, err := x509.ParsePKIXPublicKey(peerPubKeyBytes)
 	if err != nil {
