@@ -147,7 +147,7 @@ For this demo, we're going to activate the KV secrets engine, write a demo secre
 
 ```sh
 bao secrets enable -version=1 kv
-bao kv put kv/my-secret my-value=s3cr3t
+bao kv put kv/hello my-value=s3cr3t
 bao policy write contrast - <<EOF
 path "kv/*"
 {
@@ -196,3 +196,37 @@ You can verify that the auto-unsealing process completed successful by inspectin
 ```sh
 bao status
 ```
+
+### Update Vault after a manifest change
+
+Each time you [set the manifest](manifest-update.md), the Coordinator rotates the mesh CA.
+When you restart Vault and its clients, the Coordinator issues them new certificates.
+
+Vault also stores the CA certificate you provided when you [configured certificate authentication](#configure-vault).
+Vault keeps this certificate across restarts, so you need to replace it manually.
+
+Run these commands from your Contrast workspace with the [environment variables you set earlier](#initialize-vault).
+
+1. Restart Vault so the `bao` CLI can verify its new server certificate using the new mesh CA.
+   Check that `bao status` shows `Sealed` as `false`.
+
+   ```sh
+   kubectl rollout restart statefulset/vault
+   kubectl rollout status statefulset/vault
+   bao status
+   ```
+
+2. Use your administrative token (`VAULT_TOKEN`) to tell Vault to trust the new mesh CA in `mesh-ca.pem`.
+
+   ```sh
+   bao write auth/cert/certs/coordinator display_name=coordinator policies=contrast certificate=@./mesh-ca.pem
+   ```
+
+3. Restart the client to get a new certificate.
+
+   ```sh
+   kubectl rollout restart deployment/vault-client
+   kubectl rollout status deployment/vault-client
+   ```
+
+The client becomes ready once it logs in and reads `kv/hello`.
