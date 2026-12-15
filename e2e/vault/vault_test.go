@@ -167,16 +167,18 @@ func TestVault(t *testing.T) {
 		require.Contains(stdOut, "bar")
 	})
 
+	const configureCertRole = "bao write auth/cert/certs/coordinator display_name=coordinator policies=contrast certificate=@/contrast/tls-config/mesh-ca.pem"
+
 	// Configures a policy that allows Contrast workloads to access the KV secret, and checks
 	// whether that policy actually works.
-	t.Run("vault policy can be defined for Contrast workloads", func(t *testing.T) {
+	require.True(t, t.Run("vault policy can be defined for Contrast workloads", func(t *testing.T) {
 		require := require.New(t)
 		ctx, cancel := context.WithTimeout(t.Context(), ct.FactorPlatformTimeout(60*time.Second))
 		defer cancel()
 
 		stdOut, stdErr, err := runVaultScript(ctx, `
 bao auth enable cert
-bao write auth/cert/certs/coordinator display_name=coordinator policies=contrast certificate=@/contrast/tls-config/mesh-ca.pem
+`+configureCertRole+`
 bao policy write contrast - <<EOF
 path "kv/*"
 {
@@ -189,6 +191,47 @@ EOF
 		// The vault-client is configured with a readiness probe that succeeds when it can login
 		// using Contrast certs and retrieve the secret.
 		require.NoError(ct.Kubeclient.WaitForDeployment(ctx, ct.Namespace, "vault-client"))
+	}))
+
+	t.Run("certificate authentication after a manifest update", func(t *testing.T) {
+		oldCA := ct.MeshCACert()
+		ct.PatchManifest(t, func(m manifest.Manifest) (manifest.Manifest, error) {
+			for hash, policy := range m.Policies {
+				if policy.WorkloadSecretID == "vault_unsealing" {
+					policy.SANs = append(policy.SANs, "vault-updated")
+					m.Policies[hash] = policy
+					return m, nil
+				}
+			}
+			return m, fmt.Errorf("Vault policy not found")
+		})
+		ct.Set(t)
+		ct.Verify(t)
+		require.False(t, oldCA.Equal(ct.MeshCACert()))
+
+		ctx, cancel := context.WithTimeout(t.Context(), ct.FactorPlatformTimeout(4*time.Minute))
+		defer cancel()
+		c := ct.Kubeclient
+		require.NoError(t, c.Restart(ctx, kubeclient.StatefulSet{}, ct.Namespace, "vault"))
+		require.NoError(t, c.WaitForStatefulSet(ctx, ct.Namespace, "vault"))
+		require.NoError(t, c.Restart(ctx, kubeclient.Deployment{}, ct.Namespace, "vault-client"))
+
+		// Restarting both pods renews their certificates. Vault still uses the old
+		// mesh CA stored in auth/cert/certs/coordinator to verify client certificates.
+		require.EventuallyWithT(t, func(t *assert.CollectT) {
+			clients, err := c.PodsFromDeployment(ctx, ct.Namespace, "vault-client")
+			require.NoError(t, err)
+			require.Len(t, clients, 1)
+			_, stderr, err := c.ExecContainer(ctx, ct.Namespace, clients[0].Name, "vault-client",
+				[]string{"bao", "write", "auth/cert/login", "name=coordinator"})
+			require.Error(t, err)
+			require.Contains(t, stderr, "invalid certificate or no client certificate supplied")
+		}, ct.FactorPlatformTimeout(2*time.Minute), 5*time.Second)
+
+		// The client retries login and reads the original secret before becoming ready.
+		_, stderr, err := runVaultScript(ctx, configureCertRole)
+		require.NoError(t, err, "stderr: %s", stderr)
+		require.NoError(t, c.WaitForDeployment(ctx, ct.Namespace, "vault-client"))
 	})
 }
 
