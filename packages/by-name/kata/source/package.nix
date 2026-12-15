@@ -192,6 +192,13 @@ rec {
       # Observed on Turin hosts, where ~120MiB of AF_VSOCK slab piled up within 10s.
       # TODO(charludo): upstream.
       ./0026-runtime-back-off-between-failed-agent-dials.patch
+
+      # The following 3 patches are vulnerability fixes released with Kata 4.5.0, received via the
+      # embargo-notice list.
+      # TODO(burgerdev): DROP after updating to Kata 4.5.0
+      ./0027-genpolicy-check-container_id-and-verify-rootfs-path.patch
+      ./0028-genpolicy-fix-cgroup-path-traversal.patch
+      ./0029-genpolicy-anchor-the-dev-shm-mount-source.patch
     ];
 
     # The rules.rego unit tests only run on linux, since open-policy-agent fails to build on darwin.

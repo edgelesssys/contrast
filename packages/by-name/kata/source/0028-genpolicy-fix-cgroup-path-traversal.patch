@@ -1,0 +1,561 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Saul Paredes <saulparedes@microsoft.com>
+Date: Mon, 21 Sep 2026 11:42:51 -0700
+Subject: [PATCH] genpolicy: fix cgroup path traversal
+
+This is a squash of the following upstream fixes:
+
+genpolicy: constrain OCI Linux.CgroupsPath
+
+The policy never looked at OCI.Linux.CgroupsPath, so an untrusted host
+could redirect a CreateContainerRequest anywhere without changing the
+attested policy. The agent only strips leading slashes before handing
+the path to its cgroup manager, and cgroups-rs performs a lexical
+containment check that does not resolve "..". A path such as
+/a/../../../../../tmp/x therefore makes the root agent create a
+directory outside /sys/fs/cgroup and write devices.deny, cgroup.procs
+and cpuset.cpus there as regular files. Those writes hand the host a
+new integrity capability inside the guest, and the container ends up
+without the cgroup confinement the policy attested to.
+
+The real path embeds runtime-generated pod and container ids, so it
+cannot be compared against policy data. Constrain its shape instead:
+accept an empty path, the cgroupfs form and the systemd form, and
+reject ".." components in either non-empty form. The systemd form is
+checked after the ":" to "/" substitution the agent applies when it
+runs as init.
+
+Assisted-by: GitHub Copilot <noreply@github.com>
+Signed-off-by: Saul Paredes <saulparedes@microsoft.com>
+
+agent: reject ".." in OCI Linux.CgroupsPath
+
+The cgroupfs manager only strips leading slashes from the host-provided
+cgroups path before joining it onto each controller root, and the
+cgroups-rs crate does not check that the result stays below that root.
+A path such as /a/../../../../tmp/x therefore makes the agent create
+directories and write cgroup control files outside /sys/fs/cgroup.
+
+Reject cgroups paths that contain a ".." component in the OCI spec
+validator, before any directory is created. Check the path after
+turning ":" into "/", because the agent converts systemd-style paths
+into cgroupfs paths when it runs as init.
+
+Assisted-by: GitHub Copilot <noreply@github.com>
+Signed-off-by: Saul Paredes <saulparedes@microsoft.com>
+---
+ src/agent/rustjail/src/validator.rs           |  50 +++
+ src/tools/genpolicy/rules.rego                |  31 ++
+ src/tools/genpolicy/tests/policy/main.rs      |   5 +
+ .../testdata/createcontainer/linux/pod.yaml   |  12 +
+ .../createcontainer/linux/testcases.json      | 342 ++++++++++++++++++
+ 5 files changed, 440 insertions(+)
+ create mode 100644 src/tools/genpolicy/tests/policy/testdata/createcontainer/linux/pod.yaml
+ create mode 100644 src/tools/genpolicy/tests/policy/testdata/createcontainer/linux/testcases.json
+
+diff --git a/src/agent/rustjail/src/validator.rs b/src/agent/rustjail/src/validator.rs
+index 0bba848bf79a2719aa074e14c39afbdfddaaa0c5..e260528d11db99141a8c811af499bd9479e28b3b 100644
+--- a/src/agent/rustjail/src/validator.rs
++++ b/src/agent/rustjail/src/validator.rs
+@@ -180,6 +180,21 @@ fn cgroupnamespace(oci: &Spec) -> Result<()> {
+     Ok(())
+ }
+ 
++fn cgroups_path(oci: &Spec) -> Result<()> {
++    let linux = get_linux(oci)?;
++    let Some(path) = linux.cgroups_path().as_ref() else {
++        return Ok(());
++    };
++
++    // As init, the agent turns systemd "slice:prefix:name" paths into cgroupfs paths.
++    let fs_path = PathBuf::from(path.display().to_string().replace(':', "/"));
++    if fs_path.components().any(|c| c == Component::ParentDir) {
++        return Err(anyhow!("cgroups path {:?} must not contain \"..\"", path));
++    }
++
++    Ok(())
++}
++
+ lazy_static! {
+     pub static ref SYSCTLS: HashMap<&'static str, bool> = {
+         let mut m = HashMap::new();
+@@ -322,6 +337,7 @@ pub fn validate(conf: &Config) -> Result<()> {
+     security(oci).context("security")?;
+     usernamespace(oci).context("usernamespace")?;
+     cgroupnamespace(oci).context("cgroupnamespace")?;
++    cgroups_path(oci).context("cgroups path")?;
+     sysctl(oci).context("sysctl")?;
+ 
+     if conf.rootless_euid {
+@@ -577,6 +593,40 @@ mod tests {
+         rootless_euid(&spec).unwrap();
+     }
+ 
++    #[test]
++    fn test_cgroups_path() {
++        let mut spec = Spec::default();
++        spec.set_linux(Some(Linux::default()));
++        cgroups_path(&spec).unwrap();
++
++        for path in [
++            "",
++            "/kubepods/burstable/pod1234/abcd",
++            "kubepods-besteffort-pod1234.slice:cri-containerd:abcd",
++            "/a/..b/c",
++        ] {
++            spec.linux_mut()
++                .as_mut()
++                .unwrap()
++                .set_cgroups_path(Some(path.into()));
++            cgroups_path(&spec).unwrap();
++        }
++
++        for path in [
++            "..",
++            "/a/../../../../tmp/x",
++            "/kubepods/..",
++            "a:..:x",
++            "..:..:tmp",
++        ] {
++            spec.linux_mut()
++                .as_mut()
++                .unwrap()
++                .set_cgroups_path(Some(path.into()));
++            cgroups_path(&spec).unwrap_err();
++        }
++    }
++
+     #[test]
+     fn test_sysctl() {
+         let mut spec = Spec::default();
+diff --git a/src/tools/genpolicy/rules.rego b/src/tools/genpolicy/rules.rego
+index 2eccd1b4b8c4cc3563ebc269fd4f3c3d44c9023f..cacd63c4d83cffe558a4f5e3cac87f441d9cdbfb 100644
+--- a/src/tools/genpolicy/rules.rego
++++ b/src/tools/genpolicy/rules.rego
+@@ -145,6 +145,8 @@ allow_create_container_input if {
+     is_null(i_linux.Resources.Pids)
+     is_null(i_linux.Seccomp)
+ 
++    allow_cgroups_path(i_linux.CgroupsPath)
++
+     i_process := i_oci.Process
+     count(i_process.SelinuxLabel) == 0
+     count(i_process.User.Username) == 0
+@@ -1550,6 +1552,35 @@ check_directory_traversal(i_path) if {
+     not regex.match("(^|/)\\.\\.($|/)", i_path)
+ }
+ 
++# The Agent derives the cgroup directory from the host-provided OCI
++# Linux.CgroupsPath. Its exact value is only known at run time, so the policy
++# cannot compare it against policy data - it can only constrain its shape so
++# that the Agent cannot be driven outside of the cgroup hierarchy.
++
++# Empty path - the Agent falls back to a path derived from the container id.
++allow_cgroups_path(i_cgroups_path) if {
++    count(i_cgroups_path) == 0
++    print("allow_cgroups_path 1: true")
++}
++
++# cgroupfs format: "/path_a/path_b".
++allow_cgroups_path(i_cgroups_path) if {
++    print("allow_cgroups_path 2: i_cgroups_path =", i_cgroups_path)
++    regex.match("^/([\\w.-]+/)*[\\w.-]+$", i_cgroups_path)
++    check_directory_traversal(i_cgroups_path)
++    print("allow_cgroups_path 2: true")
++}
++
++# systemd format: "[slice]:[prefix]:[name]". The Agent turns the ":" separators
++# into "/" when it is running as init, so check for traversal after that
++# substitution as well.
++allow_cgroups_path(i_cgroups_path) if {
++    print("allow_cgroups_path 3: i_cgroups_path =", i_cgroups_path)
++    regex.match("^[\\w.-]+:[\\w.-]+:[\\w.-]+$", i_cgroups_path)
++    check_directory_traversal(replace(i_cgroups_path, ":", "/"))
++    print("allow_cgroups_path 3: true")
++}
++
+ allow_sandbox_storages(i_storages) if {
+     print("allow_sandbox_storages: i_storages =", i_storages)
+ 
+diff --git a/src/tools/genpolicy/tests/policy/main.rs b/src/tools/genpolicy/tests/policy/main.rs
+index 92f8b8f9196cae10369f034b298b0712512f2c37..84c88b1dfc215a6ac05e836bdb4ca56f0e1ad365 100644
+--- a/src/tools/genpolicy/tests/policy/main.rs
++++ b/src/tools/genpolicy/tests/policy/main.rs
+@@ -503,6 +503,11 @@ mod tests {
+         runtests("createcontainer/ignored_fields").await;
+     }
+ 
++    #[tokio::test]
++    async fn test_create_container_linux() {
++        runtests("createcontainer/linux").await;
++    }
++
+     #[tokio::test]
+     async fn test_create_container_env_vars() {
+         runtests("createcontainer/env_vars").await;
+diff --git a/src/tools/genpolicy/tests/policy/testdata/createcontainer/linux/pod.yaml b/src/tools/genpolicy/tests/policy/testdata/createcontainer/linux/pod.yaml
+new file mode 100644
+index 0000000000000000000000000000000000000000..1c7f8fa968cdcef7988bbc5ec0e6112dd4b48440
+--- /dev/null
++++ b/src/tools/genpolicy/tests/policy/testdata/createcontainer/linux/pod.yaml
+@@ -0,0 +1,12 @@
++apiVersion: v1
++kind: Pod
++metadata:
++  name: policy-linux
++spec:
++  runtimeClassName: kata-cc-isolation
++  containers:
++  - name: pause
++    image: registry.k8s.io/pause:3.6@sha256:3d380ca8864549e74af4b29c10f9cb0956236dfb01c40ca076fb6c37253234db
++    securityContext:
++      runAsUser: 65535
++      runAsGroup: 0
+diff --git a/src/tools/genpolicy/tests/policy/testdata/createcontainer/linux/testcases.json b/src/tools/genpolicy/tests/policy/testdata/createcontainer/linux/testcases.json
+new file mode 100644
+index 0000000000000000000000000000000000000000..a14102e3a03b1a9b132dfcbdea4dd1002ad57f7f
+--- /dev/null
++++ b/src/tools/genpolicy/tests/policy/testdata/createcontainer/linux/testcases.json
+@@ -0,0 +1,342 @@
++{
++  "bases": {
++    "pause-container": {
++      "kind": "CreateContainerRequest",
++      "request": {
++        "OCI": {
++          "Annotations": {
++            "io.katacontainers.pkg.oci.bundle_path": "/run/containerd/io.containerd.runtime.v2.task/k8s.io/4bae4a8e74302a8edfe17424aff0b632cae893687f4d9ad2f2115666899f9a12",
++            "io.katacontainers.pkg.oci.container_type": "pod_sandbox",
++            "io.kubernetes.cri.container-type": "sandbox",
++            "io.kubernetes.cri.podsandbox.image-name": "registry.k8s.io/pause:3.10",
++            "io.kubernetes.cri.sandbox-cpu-period": "100000",
++            "io.kubernetes.cri.sandbox-cpu-quota": "0",
++            "io.kubernetes.cri.sandbox-cpu-shares": "102",
++            "io.kubernetes.cri.sandbox-id": "4bae4a8e74302a8edfe17424aff0b632cae893687f4d9ad2f2115666899f9a12",
++            "io.kubernetes.cri.sandbox-log-directory": "/var/log/pods/default_policy-linux_9c64c5bf-298f-46c4-ad63-e2270a2ff44c",
++            "io.kubernetes.cri.sandbox-memory": "0",
++            "io.kubernetes.cri.sandbox-name": "policy-linux",
++            "io.kubernetes.cri.sandbox-namespace": "default",
++            "io.kubernetes.cri.sandbox-uid": "9c64c5bf-298f-46c4-ad63-e2270a2ff44c",
++            "nerdctl/network-namespace": "/var/run/netns/cni-22190131-6f68-2878-6d7b-418baf176cdf"
++          },
++          "Hooks": null,
++          "Hostname": "policy-linux",
++          "Linux": {
++            "CgroupsPath": "/kubepods/burstable/pod9c64c5bf-298f-46c4-ad63-e2270a2ff44c/4bae4a8e74302a8edfe17424aff0b632cae893687f4d9ad2f2115666899f9a12",
++            "Devices": [],
++            "GIDMappings": [],
++            "IntelRdt": null,
++            "MaskedPaths": [
++              "/proc/acpi",
++              "/proc/asound",
++              "/proc/kcore",
++              "/proc/keys",
++              "/proc/latency_stats",
++              "/proc/timer_list",
++              "/proc/timer_stats",
++              "/proc/sched_debug",
++              "/sys/firmware",
++              "/sys/devices/virtual/powercap",
++              "/proc/scsi"
++            ],
++            "MountLabel": "",
++            "Namespaces": [
++              {
++                "Path": "",
++                "Type": "ipc"
++              },
++              {
++                "Path": "",
++                "Type": "uts"
++              },
++              {
++                "Path": "",
++                "Type": "mount"
++              }
++            ],
++            "ReadonlyPaths": [
++              "/proc/bus",
++              "/proc/fs",
++              "/proc/irq",
++              "/proc/sys",
++              "/proc/sysrq-trigger"
++            ],
++            "Resources": {
++              "BlockIO": null,
++              "CPU": {
++                "Cpus": "",
++                "Mems": "",
++                "Period": 0,
++                "Quota": 0,
++                "RealtimePeriod": 0,
++                "RealtimeRuntime": 0,
++                "Shares": 2
++              },
++              "Devices": [],
++              "HugepageLimits": [],
++              "Memory": null,
++              "Network": null,
++              "Pids": null
++            },
++            "RootfsPropagation": "",
++            "Seccomp": null,
++            "Sysctl": {
++              "net.ipv4.ip_unprivileged_port_start": "0",
++              "net.ipv4.ping_group_range": "0 2147483647"
++            },
++            "UIDMappings": []
++          },
++          "Mounts": [
++            {
++              "destination": "/proc",
++              "options": [
++                "nosuid",
++                "noexec",
++                "nodev"
++              ],
++              "source": "proc",
++              "type_": "proc"
++            },
++            {
++              "destination": "/dev",
++              "options": [
++                "nosuid",
++                "strictatime",
++                "mode=755",
++                "size=65536k"
++              ],
++              "source": "tmpfs",
++              "type_": "tmpfs"
++            },
++            {
++              "destination": "/dev/pts",
++              "options": [
++                "nosuid",
++                "noexec",
++                "newinstance",
++                "ptmxmode=0666",
++                "mode=0620",
++                "gid=5"
++              ],
++              "source": "devpts",
++              "type_": "devpts"
++            },
++            {
++              "destination": "/dev/mqueue",
++              "options": [
++                "nosuid",
++                "noexec",
++                "nodev"
++              ],
++              "source": "mqueue",
++              "type_": "mqueue"
++            },
++            {
++              "destination": "/sys",
++              "options": [
++                "nosuid",
++                "noexec",
++                "nodev",
++                "ro"
++              ],
++              "source": "sysfs",
++              "type_": "sysfs"
++            },
++            {
++              "destination": "/dev/shm",
++              "options": [
++                "rbind"
++              ],
++              "source": "/run/kata-containers/sandbox/shm",
++              "type_": "bind"
++            },
++            {
++              "destination": "/etc/resolv.conf",
++              "options": [
++                "rbind",
++                "ro",
++                "nosuid",
++                "nodev",
++                "noexec"
++              ],
++              "source": "/run/kata-containers/shared/containers/4bae4a8e74302a8edfe17424aff0b632cae893687f4d9ad2f2115666899f9a12-b3930b9af7125931-resolv.conf",
++              "type_": "bind"
++            }
++          ],
++          "Process": {
++            "ApparmorProfile": "",
++            "Args": [
++              "/pause"
++            ],
++            "Capabilities": {
++              "Ambient": [],
++              "Bounding": [
++                "CAP_CHOWN",
++                "CAP_DAC_OVERRIDE",
++                "CAP_FSETID",
++                "CAP_FOWNER",
++                "CAP_MKNOD",
++                "CAP_NET_RAW",
++                "CAP_SETGID",
++                "CAP_SETUID",
++                "CAP_SETFCAP",
++                "CAP_SETPCAP",
++                "CAP_NET_BIND_SERVICE",
++                "CAP_SYS_CHROOT",
++                "CAP_KILL",
++                "CAP_AUDIT_WRITE"
++              ],
++              "Effective": [
++                "CAP_CHOWN",
++                "CAP_DAC_OVERRIDE",
++                "CAP_FSETID",
++                "CAP_FOWNER",
++                "CAP_MKNOD",
++                "CAP_NET_RAW",
++                "CAP_SETGID",
++                "CAP_SETUID",
++                "CAP_SETFCAP",
++                "CAP_SETPCAP",
++                "CAP_NET_BIND_SERVICE",
++                "CAP_SYS_CHROOT",
++                "CAP_KILL",
++                "CAP_AUDIT_WRITE"
++              ],
++              "Inheritable": [],
++              "Permitted": [
++                "CAP_CHOWN",
++                "CAP_DAC_OVERRIDE",
++                "CAP_FSETID",
++                "CAP_FOWNER",
++                "CAP_MKNOD",
++                "CAP_NET_RAW",
++                "CAP_SETGID",
++                "CAP_SETUID",
++                "CAP_SETFCAP",
++                "CAP_SETPCAP",
++                "CAP_NET_BIND_SERVICE",
++                "CAP_SYS_CHROOT",
++                "CAP_KILL",
++                "CAP_AUDIT_WRITE"
++              ]
++            },
++            "ConsoleSize": null,
++            "Cwd": "/",
++            "Env": [
++              "PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
++            ],
++            "NoNewPrivileges": true,
++            "OOMScoreAdj": -998,
++            "Rlimits": [],
++            "SelinuxLabel": "",
++            "Terminal": false,
++            "User": {
++              "AdditionalGids": [
++                65535
++              ],
++              "GID": 65535,
++              "UID": 65535,
++              "Username": ""
++            }
++          },
++          "Root": {
++            "Path": "/run/kata-containers/4bae4a8e74302a8edfe17424aff0b632cae893687f4d9ad2f2115666899f9a12/rootfs",
++            "Readonly": true
++          },
++          "Solaris": null,
++          "Version": "1.1.0",
++          "Windows": null
++        },
++        "container_id": "4bae4a8e74302a8edfe17424aff0b632cae893687f4d9ad2f2115666899f9a12",
++        "devices": [],
++        "exec_id": "4bae4a8e74302a8edfe17424aff0b632cae893687f4d9ad2f2115666899f9a12",
++        "sandbox_pidns": false,
++        "shared_mounts": [],
++        "stderr_port": 0,
++        "stdin_port": 0,
++        "stdout_port": 0,
++        "storages": [
++          {
++            "driver": "image_guest_pull",
++            "driver_options": [],
++            "fs_group": null,
++            "fstype": "overlay",
++            "mount_point": "/run/kata-containers/4bae4a8e74302a8edfe17424aff0b632cae893687f4d9ad2f2115666899f9a12/rootfs",
++            "options": [],
++            "source": "pause"
++          }
++        ],
++        "string_user": null
++      }
++    }
++  },
++  "cases": [
++    {
++      "description": "cgroupfs format cgroups path",
++      "base": "pause-container",
++      "allowed": true,
++      "patch": []
++    },
++    {
++      "description": "empty cgroups path - the Agent derives one from the container id",
++      "base": "pause-container",
++      "allowed": true,
++      "patch": [
++        {
++          "op": "replace",
++          "path": "/OCI/Linux/CgroupsPath",
++          "value": ""
++        }
++      ]
++    },
++    {
++      "description": "systemd format cgroups path",
++      "base": "pause-container",
++      "allowed": true,
++      "patch": [
++        {
++          "op": "replace",
++          "path": "/OCI/Linux/CgroupsPath",
++          "value": "kubepods-burstable-pod9c64c5bf_298f_46c4_ad63_e2270a2ff44c.slice:cri-containerd:4bae4a8e74302a8edfe17424aff0b632cae893687f4d9ad2f2115666899f9a12"
++        }
++      ]
++    },
++    {
++      "description": "cgroups path escaping the cgroup hierarchy",
++      "base": "pause-container",
++      "allowed": false,
++      "patch": [
++        {
++          "op": "replace",
++          "path": "/OCI/Linux/CgroupsPath",
++          "value": "/a/../../../../../tmp/escape/ctr"
++        }
++      ]
++    },
++    {
++      "description": "systemd format cgroups path escaping the cgroup hierarchy",
++      "base": "pause-container",
++      "allowed": false,
++      "patch": [
++        {
++          "op": "replace",
++          "path": "/OCI/Linux/CgroupsPath",
++          "value": "..:..:.."
++        }
++      ]
++    },
++    {
++      "description": "relative cgroups path",
++      "base": "pause-container",
++      "allowed": false,
++      "patch": [
++        {
++          "op": "replace",
++          "path": "/OCI/Linux/CgroupsPath",
++          "value": "tmp/escape/ctr"
++        }
++      ]
++    }
++  ]
++}
