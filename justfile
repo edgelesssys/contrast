@@ -96,6 +96,7 @@ e2e target=default_deploy_target platform=default_platform set=default_set:
     declare -A required_sets=(
         [badaml-vuln]=badaml+no-aml-sandbox
         [badaml-sandbox]=badaml
+        [pcihotplug]=debug
     )
     declare -A required_debug=(
         [badaml-vuln]=true
