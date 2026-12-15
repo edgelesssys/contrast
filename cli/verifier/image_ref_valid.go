@@ -8,8 +8,8 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/distribution/reference"
 	"github.com/edgelesssys/contrast/internal/kuberesource"
-	"github.com/google/go-containerregistry/pkg/name"
 	applycorev1 "k8s.io/client-go/applyconfigurations/core/v1"
 )
 
@@ -38,8 +38,15 @@ func (v *ImageRefValid) Verify(toVerify any) error {
 			if v.ExcludeContrastImages && strings.HasPrefix(*container.Image, "ghcr.io/edgelesssys/contrast") {
 				continue
 			}
-			if _, err := name.NewDigest(*container.Image); err != nil {
-				findings = errors.Join(findings, fmt.Errorf("the image reference '%s' failed verification. Ensure that it contains a digest and is in the format 'image:tag@sha256:...'", *container.Image))
+			named, err := reference.ParseNormalizedNamed(*container.Image)
+			if err != nil {
+				findings = errors.Join(findings, fmt.Errorf("could not parse image reference %q: %w", *container.Image, err))
+				continue
+			}
+			digested, ok := named.(reference.Digested)
+			if !ok || digested.Digest() == "" {
+				findings = errors.Join(findings, fmt.Errorf("the image reference %q failed verification. Ensure that it contains a digest and is in the format 'image:tag@sha256:...'", *container.Image))
+				continue
 			}
 		}
 		return spec
