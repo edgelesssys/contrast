@@ -56,6 +56,7 @@ jobs:
           - multi-runtime-class
           - multiple-cpus
           - openssl
+          - pcihotplug
           - peerrecovery
           - policy
           - proxy
