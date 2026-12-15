@@ -1,0 +1,794 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Saul Paredes <saulparedes@microsoft.com>
+Date: Mon, 21 Sep 2026 12:29:21 -0700
+Subject: [PATCH] genpolicy: anchor the /dev/shm mount source
+
+The policy source for the /dev/shm bind mount was the unanchored literal
+/run/kata-containers/sandbox/shm, but mount_source_allows matches it
+with regex.match, which succeeds on a match anywhere in the input. An
+untrusted host could therefore pass any source that merely contains
+that literal, for example
+
+  /run/kata-containers/sandbox/shm/../../shared/containers/evil
+
+This allowed the host to point /dev/shm at a directory of its choosing,
+such as one it can write to via CopyFileRequest.
+
+Anchor the source in genpolicy-settings.json for both the pause and the
+other container profiles. Also anchor in mount_source_allows so a mount
+source pattern that omits "^" and "$" cannot reintroduce the same
+problem.
+
+Assisted-by: GitHub Copilot <noreply@github.com>
+Signed-off-by: Saul Paredes <saulparedes@microsoft.com>
+---
+ src/tools/genpolicy/genpolicy-settings.json   |   4 +-
+ src/tools/genpolicy/rules.rego                |  12 +-
+ src/tools/genpolicy/tests/policy/main.rs      |   5 +
+ .../createcontainer/mount_source/pod.yaml     |  12 +
+ .../mount_source/testcases.json               | 665 ++++++++++++++++++
+ 5 files changed, 694 insertions(+), 4 deletions(-)
+ create mode 100644 src/tools/genpolicy/tests/policy/testdata/createcontainer/mount_source/pod.yaml
+ create mode 100644 src/tools/genpolicy/tests/policy/testdata/createcontainer/mount_source/testcases.json
+
+diff --git a/src/tools/genpolicy/genpolicy-settings.json b/src/tools/genpolicy/genpolicy-settings.json
+index 9f52b19e1547b8c29e8ce2b88540a6b2f8f4a64b..ab7dde9920ae57f38baa6c59416d63c914044337 100644
+--- a/src/tools/genpolicy/genpolicy-settings.json
++++ b/src/tools/genpolicy/genpolicy-settings.json
+@@ -8,7 +8,7 @@
+             {
+                 "destination": "/dev/shm",
+                 "type_": "bind",
+-                "source": "/run/kata-containers/sandbox/shm",
++                "source": "^/run/kata-containers/sandbox/shm$",
+                 "options": [
+                     "rbind"
+                 ]
+@@ -107,7 +107,7 @@
+             {
+                 "destination": "/dev/shm",
+                 "type_": "bind",
+-                "source": "/run/kata-containers/sandbox/shm",
++                "source": "^/run/kata-containers/sandbox/shm$",
+                 "options": [
+                     "rbind"
+                 ]
+diff --git a/src/tools/genpolicy/rules.rego b/src/tools/genpolicy/rules.rego
+index cacd63c4d83cffe558a4f5e3cac87f441d9cdbfb..db19e969f79b0b9fbebf80b20537a2db8639c92d 100644
+--- a/src/tools/genpolicy/rules.rego
++++ b/src/tools/genpolicy/rules.rego
+@@ -1169,7 +1169,7 @@ mount_source_allows(p_mount, i_mount, bundle_id, sandbox_id) if {
+ 
+     regex4 := replace(regex3, "$(bundle-id)", bundle_id)
+     print("mount_source_allows 1: regex4 =", regex4)
+-    regex.match(regex4, i_mount.source)
++    regex_match_anchored(regex4, i_mount.source)
+ 
+     print("mount_source_allows 1: true")
+ }
+@@ -1185,11 +1185,19 @@ mount_source_allows(p_mount, i_mount, bundle_id, sandbox_id) if {
+ 
+     regex4 := replace(regex3, "$(sandbox-id)", sandbox_id)
+     print("mount_source_allows 2: regex4 =", regex4)
+-    regex.match(regex4, i_mount.source)
++    regex_match_anchored(regex4, i_mount.source)
+ 
+     print("mount_source_allows 2: true")
+ }
+ 
++# regex.match succeeds on a match anywhere in the input, so a policy mount
++# source that is missing "^" and "$" would also accept host-controlled paths
++# that merely contain it. Anchor here so that guarantee does not depend on every
++# pattern in genpolicy-settings.json carrying its own anchors.
++regex_match_anchored(pattern, value) if {
++    regex.match(concat("", ["^(?:", pattern, ")$"]), value)
++}
++
+ ######################################################################
+ # Create container Storages
+ 
+diff --git a/src/tools/genpolicy/tests/policy/main.rs b/src/tools/genpolicy/tests/policy/main.rs
+index 84c88b1dfc215a6ac05e836bdb4ca56f0e1ad365..117018cc42d62d8e066a357ff1d3df8675e3aa64 100644
+--- a/src/tools/genpolicy/tests/policy/main.rs
++++ b/src/tools/genpolicy/tests/policy/main.rs
+@@ -433,6 +433,11 @@ mod tests {
+         runtests("createcontainer/cgroup_mount_extras").await;
+     }
+ 
++    #[tokio::test]
++    async fn test_create_container_mount_source() {
++        runtests("createcontainer/mount_source").await;
++    }
++
+     #[tokio::test]
+     async fn test_state_create_container() {
+         runtests("state/createcontainer").await;
+diff --git a/src/tools/genpolicy/tests/policy/testdata/createcontainer/mount_source/pod.yaml b/src/tools/genpolicy/tests/policy/testdata/createcontainer/mount_source/pod.yaml
+new file mode 100644
+index 0000000000000000000000000000000000000000..6e9994f2f1c92d4e0bb66d8f5c2ad14eec647cee
+--- /dev/null
++++ b/src/tools/genpolicy/tests/policy/testdata/createcontainer/mount_source/pod.yaml
+@@ -0,0 +1,12 @@
++apiVersion: v1
++kind: Pod
++metadata:
++  name: dummy
++spec:
++  runtimeClassName: kata-cc-isolation
++  securityContext:
++    runAsUser: 65534
++    runAsGroup: 65534
++  containers:
++  - name: dummy
++    image: quay.io/kata-containers/test-images/opstree/redis:sha256-2642c7b07713df6897fa88cbe6db85170690cf3650018ceb2ab16cfa0b4f8d48
+diff --git a/src/tools/genpolicy/tests/policy/testdata/createcontainer/mount_source/testcases.json b/src/tools/genpolicy/tests/policy/testdata/createcontainer/mount_source/testcases.json
+new file mode 100644
+index 0000000000000000000000000000000000000000..4ab91b45f72901b8eccfd2459d4061c7dfaa07f2
+--- /dev/null
++++ b/src/tools/genpolicy/tests/policy/testdata/createcontainer/mount_source/testcases.json
+@@ -0,0 +1,665 @@
++{
++  "bases": {
++    "pause-container": {
++      "kind": "CreateContainerRequest",
++      "request": {
++        "OCI": {
++          "Annotations": {
++            "io.katacontainers.pkg.oci.bundle_path": "/run/containerd/io.containerd.runtime.v2.task/k8s.io/a10abe57d2a2e47c30d5bd2427170e019fddc587a59d173544d87842f1905da4",
++            "io.katacontainers.pkg.oci.container_type": "pod_sandbox",
++            "io.kubernetes.cri.container-type": "sandbox",
++            "io.kubernetes.cri.sandbox-cpu-period": "100000",
++            "io.kubernetes.cri.sandbox-cpu-quota": "0",
++            "io.kubernetes.cri.sandbox-cpu-shares": "2",
++            "io.kubernetes.cri.sandbox-id": "a10abe57d2a2e47c30d5bd2427170e019fddc587a59d173544d87842f1905da4",
++            "io.kubernetes.cri.sandbox-log-directory": "/var/log/pods/kata-containers-k8s-tests_dummy_fd055c20-d44c-4fc5-aa90-283f629201af",
++            "io.kubernetes.cri.sandbox-memory": "0",
++            "io.kubernetes.cri.sandbox-name": "dummy",
++            "io.kubernetes.cri.sandbox-namespace": "kata-containers-k8s-tests",
++            "io.kubernetes.cri.sandbox-uid": "fd055c20-d44c-4fc5-aa90-283f629201af",
++            "nerdctl/network-namespace": "/var/run/netns/cni-50720768-bd65-bf4b-6185-5d5a2adf5305"
++          },
++          "Hooks": null,
++          "Hostname": "dummy",
++          "Linux": {
++            "CgroupsPath": "kubepods-besteffort-podfd055c20_d44c_4fc5_aa90_283f629201af.slice:cri-containerd:a10abe57d2a2e47c30d5bd2427170e019fddc587a59d173544d87842f1905da4",
++            "Devices": [],
++            "GIDMappings": [],
++            "IntelRdt": null,
++            "MaskedPaths": [
++              "/proc/acpi",
++              "/proc/asound",
++              "/proc/kcore",
++              "/proc/keys",
++              "/proc/latency_stats",
++              "/proc/timer_list",
++              "/proc/timer_stats",
++              "/proc/sched_debug",
++              "/sys/firmware",
++              "/sys/devices/virtual/powercap",
++              "/proc/scsi"
++            ],
++            "MountLabel": "",
++            "Namespaces": [
++              {
++                "Path": "",
++                "Type": "ipc"
++              },
++              {
++                "Path": "",
++                "Type": "uts"
++              },
++              {
++                "Path": "",
++                "Type": "mount"
++              }
++            ],
++            "ReadonlyPaths": [
++              "/proc/bus",
++              "/proc/fs",
++              "/proc/irq",
++              "/proc/sys",
++              "/proc/sysrq-trigger"
++            ],
++            "Resources": {
++              "BlockIO": null,
++              "CPU": {
++                "Cpus": "",
++                "Mems": "",
++                "Period": 0,
++                "Quota": 0,
++                "RealtimePeriod": 0,
++                "RealtimeRuntime": 0,
++                "Shares": 2
++              },
++              "Devices": [],
++              "HugepageLimits": [],
++              "Memory": null,
++              "Network": null,
++              "Pids": null
++            },
++            "RootfsPropagation": "",
++            "Seccomp": null,
++            "Sysctl": {},
++            "UIDMappings": []
++          },
++          "Mounts": [
++            {
++              "destination": "/proc",
++              "options": [
++                "nosuid",
++                "noexec",
++                "nodev"
++              ],
++              "source": "proc",
++              "type_": "proc"
++            },
++            {
++              "destination": "/dev",
++              "options": [
++                "nosuid",
++                "strictatime",
++                "mode=755",
++                "size=65536k"
++              ],
++              "source": "tmpfs",
++              "type_": "tmpfs"
++            },
++            {
++              "destination": "/dev/pts",
++              "options": [
++                "nosuid",
++                "noexec",
++                "newinstance",
++                "ptmxmode=0666",
++                "mode=0620",
++                "gid=5"
++              ],
++              "source": "devpts",
++              "type_": "devpts"
++            },
++            {
++              "destination": "/dev/mqueue",
++              "options": [
++                "nosuid",
++                "noexec",
++                "nodev"
++              ],
++              "source": "mqueue",
++              "type_": "mqueue"
++            },
++            {
++              "destination": "/sys",
++              "options": [
++                "nosuid",
++                "noexec",
++                "nodev",
++                "ro"
++              ],
++              "source": "sysfs",
++              "type_": "sysfs"
++            },
++            {
++              "destination": "/dev/shm",
++              "options": [
++                "rbind"
++              ],
++              "source": "/run/kata-containers/sandbox/shm",
++              "type_": "bind"
++            },
++            {
++              "destination": "/etc/resolv.conf",
++              "options": [
++                "rbind",
++                "ro",
++                "nosuid",
++                "nodev",
++                "noexec"
++              ],
++              "source": "/run/kata-containers/shared/containers/a10abe57d2a2e47c30d5bd2427170e019fddc587a59d173544d87842f1905da4-8f7f27d37e8af290-resolv.conf",
++              "type_": "bind"
++            }
++          ],
++          "Process": {
++            "ApparmorProfile": "",
++            "Args": [
++              "/pause"
++            ],
++            "Capabilities": {
++              "Ambient": [],
++              "Bounding": [
++                "CAP_CHOWN",
++                "CAP_DAC_OVERRIDE",
++                "CAP_FSETID",
++                "CAP_FOWNER",
++                "CAP_MKNOD",
++                "CAP_NET_RAW",
++                "CAP_SETGID",
++                "CAP_SETUID",
++                "CAP_SETFCAP",
++                "CAP_SETPCAP",
++                "CAP_NET_BIND_SERVICE",
++                "CAP_SYS_CHROOT",
++                "CAP_KILL",
++                "CAP_AUDIT_WRITE"
++              ],
++              "Effective": [
++                "CAP_CHOWN",
++                "CAP_DAC_OVERRIDE",
++                "CAP_FSETID",
++                "CAP_FOWNER",
++                "CAP_MKNOD",
++                "CAP_NET_RAW",
++                "CAP_SETGID",
++                "CAP_SETUID",
++                "CAP_SETFCAP",
++                "CAP_SETPCAP",
++                "CAP_NET_BIND_SERVICE",
++                "CAP_SYS_CHROOT",
++                "CAP_KILL",
++                "CAP_AUDIT_WRITE"
++              ],
++              "Inheritable": [],
++              "Permitted": [
++                "CAP_CHOWN",
++                "CAP_DAC_OVERRIDE",
++                "CAP_FSETID",
++                "CAP_FOWNER",
++                "CAP_MKNOD",
++                "CAP_NET_RAW",
++                "CAP_SETGID",
++                "CAP_SETUID",
++                "CAP_SETFCAP",
++                "CAP_SETPCAP",
++                "CAP_NET_BIND_SERVICE",
++                "CAP_SYS_CHROOT",
++                "CAP_KILL",
++                "CAP_AUDIT_WRITE"
++              ]
++            },
++            "ConsoleSize": null,
++            "Cwd": "/",
++            "Env": [
++              "PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
++            ],
++            "NoNewPrivileges": true,
++            "OOMScoreAdj": -998,
++            "Rlimits": [],
++            "SelinuxLabel": "",
++            "Terminal": false,
++            "User": {
++              "AdditionalGids": [
++                65534
++              ],
++              "GID": 65534,
++              "UID": 65534,
++              "Username": ""
++            }
++          },
++          "Root": {
++            "Path": "/run/kata-containers/a10abe57d2a2e47c30d5bd2427170e019fddc587a59d173544d87842f1905da4/rootfs",
++            "Readonly": true
++          },
++          "Solaris": null,
++          "Version": "1.1.0",
++          "Windows": null
++        },
++        "storages": [
++          {
++            "driver": "image_guest_pull",
++            "driver_options": [],
++            "fs_group": null,
++            "fstype": "overlay",
++            "mount_point": "/run/kata-containers/a10abe57d2a2e47c30d5bd2427170e019fddc587a59d173544d87842f1905da4/rootfs",
++            "options": [],
++            "source": "pause"
++          }
++        ]
++      }
++    },
++    "app-container": {
++      "kind": "CreateContainerRequest",
++      "request": {
++        "OCI": {
++          "Annotations": {
++            "io.katacontainers.pkg.oci.bundle_path": "/run/containerd/io.containerd.runtime.v2.task/k8s.io/e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
++            "io.katacontainers.pkg.oci.container_type": "pod_container",
++            "io.kubernetes.cri.container-name": "dummy",
++            "io.kubernetes.cri.container-type": "container",
++            "io.kubernetes.cri.image-name": "quay.io/kata-containers/test-images/opstree/redis:sha256-2642c7b07713df6897fa88cbe6db85170690cf3650018ceb2ab16cfa0b4f8d48",
++            "io.kubernetes.cri.sandbox-id": "5cd5b1a9a4ccc5c9fcf9fcc66fb72bf01e0920a1f34ef505f744119db6679c41",
++            "io.kubernetes.cri.sandbox-name": "dummy",
++            "io.kubernetes.cri.sandbox-namespace": "kata-containers-k8s-tests",
++            "io.kubernetes.cri.sandbox-uid": "3cfbfd7a-3065-4862-805e-3f5e4142bcbd"
++          },
++          "Hooks": null,
++          "Hostname": "",
++          "Linux": {
++            "CgroupsPath": "kubepods-besteffort-pod3cfbfd7a_3065_4862_805e_3f5e4142bcbd.slice:cri-containerd:dummy",
++            "Devices": [],
++            "GIDMappings": [],
++            "IntelRdt": null,
++            "MaskedPaths": [
++              "/proc/asound",
++              "/proc/acpi",
++              "/proc/kcore",
++              "/proc/keys",
++              "/proc/latency_stats",
++              "/proc/timer_list",
++              "/proc/timer_stats",
++              "/proc/sched_debug",
++              "/proc/scsi",
++              "/sys/firmware",
++              "/sys/devices/virtual/powercap"
++            ],
++            "MountLabel": "",
++            "Namespaces": [
++              {
++                "Path": "",
++                "Type": "ipc"
++              },
++              {
++                "Path": "",
++                "Type": "uts"
++              },
++              {
++                "Path": "",
++                "Type": "mount"
++              }
++            ],
++            "ReadonlyPaths": [
++              "/proc/bus",
++              "/proc/fs",
++              "/proc/irq",
++              "/proc/sys",
++              "/proc/sysrq-trigger"
++            ],
++            "Resources": {
++              "BlockIO": null,
++              "CPU": {
++                "Cpus": "",
++                "Mems": "",
++                "Period": 100000,
++                "Quota": 0,
++                "RealtimePeriod": 0,
++                "RealtimeRuntime": 0,
++                "Shares": 2
++              },
++              "Devices": [],
++              "HugepageLimits": [],
++              "Memory": {
++                "DisableOOMKiller": false,
++                "Kernel": 0,
++                "KernelTCP": 0,
++                "Limit": 0,
++                "Reservation": 0,
++                "Swap": 0,
++                "Swappiness": 0
++              },
++              "Network": null,
++              "Pids": null
++            },
++            "RootfsPropagation": "",
++            "Seccomp": null,
++            "Sysctl": {},
++            "UIDMappings": []
++          },
++          "Mounts": [
++            {
++              "destination": "/proc",
++              "options": [
++                "nosuid",
++                "noexec",
++                "nodev"
++              ],
++              "source": "proc",
++              "type_": "proc"
++            },
++            {
++              "destination": "/dev",
++              "options": [
++                "nosuid",
++                "strictatime",
++                "mode=755",
++                "size=65536k"
++              ],
++              "source": "tmpfs",
++              "type_": "tmpfs"
++            },
++            {
++              "destination": "/dev/pts",
++              "options": [
++                "nosuid",
++                "noexec",
++                "newinstance",
++                "ptmxmode=0666",
++                "mode=0620",
++                "gid=5"
++              ],
++              "source": "devpts",
++              "type_": "devpts"
++            },
++            {
++              "destination": "/dev/mqueue",
++              "options": [
++                "nosuid",
++                "noexec",
++                "nodev"
++              ],
++              "source": "mqueue",
++              "type_": "mqueue"
++            },
++            {
++              "destination": "/sys",
++              "options": [
++                "nosuid",
++                "noexec",
++                "nodev",
++                "ro"
++              ],
++              "source": "sysfs",
++              "type_": "sysfs"
++            },
++            {
++              "destination": "/sys/fs/cgroup",
++              "options": [
++                "nosuid",
++                "noexec",
++                "nodev",
++                "relatime",
++                "ro"
++              ],
++              "source": "cgroup",
++              "type_": "cgroup"
++            },
++            {
++              "destination": "/data",
++              "options": [
++                "rbind",
++                "rprivate",
++                "rw"
++              ],
++              "source": "/run/kata-containers/shared/containers/e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855-c26fcab88aa5d50b-data",
++              "type_": "bind"
++            },
++            {
++              "destination": "/node-conf",
++              "options": [
++                "rbind",
++                "rprivate",
++                "rw"
++              ],
++              "source": "/run/kata-containers/shared/containers/e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855-d62fcc4f2e8b5659-node-conf",
++              "type_": "bind"
++            },
++            {
++              "destination": "/etc/hosts",
++              "options": [
++                "rbind",
++                "rprivate",
++                "rw"
++              ],
++              "source": "/run/kata-containers/shared/containers/e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855-dc49e1ba3ec278c5-hosts",
++              "type_": "bind"
++            },
++            {
++              "destination": "/dev/termination-log",
++              "options": [
++                "rbind",
++                "rprivate",
++                "rw"
++              ],
++              "source": "/run/kata-containers/shared/containers/e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855-2e8b2725e7ce6844-termination-log",
++              "type_": "bind"
++            },
++            {
++              "destination": "/etc/hostname",
++              "options": [
++                "rbind",
++                "rprivate",
++                "rw"
++              ],
++              "source": "/run/kata-containers/shared/containers/e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855-717ad4c50963e851-hostname",
++              "type_": "bind"
++            },
++            {
++              "destination": "/etc/resolv.conf",
++              "options": [
++                "rbind",
++                "rprivate",
++                "rw"
++              ],
++              "source": "/run/kata-containers/shared/containers/e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855-d8f5f7c88a297469-resolv.conf",
++              "type_": "bind"
++            },
++            {
++              "destination": "/dev/shm",
++              "options": [
++                "rbind"
++              ],
++              "source": "/run/kata-containers/sandbox/shm",
++              "type_": "bind"
++            },
++            {
++              "destination": "/var/run/secrets/kubernetes.io/serviceaccount",
++              "options": [
++                "rbind",
++                "rprivate",
++                "ro"
++              ],
++              "source": "/run/kata-containers/shared/containers/e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855-4db7c43db401ed9e-serviceaccount",
++              "type_": "bind"
++            }
++          ],
++          "Process": {
++            "ApparmorProfile": "cri-containerd.apparmor.d",
++            "Args": [
++              "/usr/bin/entrypoint.sh"
++            ],
++            "Capabilities": {
++              "Ambient": [],
++              "Bounding": [
++                "CAP_CHOWN",
++                "CAP_DAC_OVERRIDE",
++                "CAP_FSETID",
++                "CAP_FOWNER",
++                "CAP_MKNOD",
++                "CAP_NET_RAW",
++                "CAP_SETGID",
++                "CAP_SETUID",
++                "CAP_SETFCAP",
++                "CAP_SETPCAP",
++                "CAP_NET_BIND_SERVICE",
++                "CAP_SYS_CHROOT",
++                "CAP_KILL",
++                "CAP_AUDIT_WRITE"
++              ],
++              "Effective": [
++                "CAP_CHOWN",
++                "CAP_DAC_OVERRIDE",
++                "CAP_FSETID",
++                "CAP_FOWNER",
++                "CAP_MKNOD",
++                "CAP_NET_RAW",
++                "CAP_SETGID",
++                "CAP_SETUID",
++                "CAP_SETFCAP",
++                "CAP_SETPCAP",
++                "CAP_NET_BIND_SERVICE",
++                "CAP_SYS_CHROOT",
++                "CAP_KILL",
++                "CAP_AUDIT_WRITE"
++              ],
++              "Inheritable": [],
++              "Permitted": [
++                "CAP_CHOWN",
++                "CAP_DAC_OVERRIDE",
++                "CAP_FSETID",
++                "CAP_FOWNER",
++                "CAP_MKNOD",
++                "CAP_NET_RAW",
++                "CAP_SETGID",
++                "CAP_SETUID",
++                "CAP_SETFCAP",
++                "CAP_SETPCAP",
++                "CAP_NET_BIND_SERVICE",
++                "CAP_SYS_CHROOT",
++                "CAP_KILL",
++                "CAP_AUDIT_WRITE"
++              ]
++            },
++            "ConsoleSize": null,
++            "Cwd": "/data",
++            "Env": [
++              "PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin",
++              "HOSTNAME=dummy",
++              "REDIS_PORT=6379",
++              "KUBERNETES_SERVICE_HOST=10.0.0.1",
++              "KUBERNETES_SERVICE_PORT=443",
++              "KUBERNETES_SERVICE_PORT_HTTPS=443",
++              "KUBERNETES_PORT=tcp://10.0.0.1:443",
++              "KUBERNETES_PORT_443_TCP=tcp://10.0.0.1:443",
++              "KUBERNETES_PORT_443_TCP_PROTO=tcp",
++              "KUBERNETES_PORT_443_TCP_PORT=443",
++              "KUBERNETES_PORT_443_TCP_ADDR=10.0.0.1"
++            ],
++            "NoNewPrivileges": false,
++            "OOMScoreAdj": 1000,
++            "Rlimits": [],
++            "SelinuxLabel": "",
++            "Terminal": false,
++            "User": {
++              "AdditionalGids": [
++                65534
++              ],
++              "GID": 65534,
++              "UID": 65534,
++              "Username": ""
++            }
++          },
++          "Root": {
++            "Path": "/run/kata-containers/e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855/rootfs",
++            "Readonly": false
++          },
++          "Solaris": null,
++          "Version": "1.1.0",
++          "Windows": null
++        },
++        "container_id": "dummy",
++        "storages": [
++          {
++            "driver": "image_guest_pull",
++            "driver_options": [],
++            "fs_group": null,
++            "fstype": "overlay",
++            "mount_point": "/run/kata-containers/e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855/rootfs",
++            "options": [],
++            "source": "quay.io/kata-containers/test-images/opstree/redis:sha256-2642c7b07713df6897fa88cbe6db85170690cf3650018ceb2ab16cfa0b4f8d48"
++          }
++        ]
++      }
++    }
++  },
++  "cases": [
++    {
++      "description": "expected /dev/shm source: pod_sandbox",
++      "base": "pause-container",
++      "allowed": true,
++      "patch": []
++    },
++    {
++      "description": "expected /dev/shm source: pod_container",
++      "base": "app-container",
++      "allowed": true,
++      "patch": []
++    },
++    {
++      "description": "/dev/shm source traversing out of the sandbox tmpfs: pod_sandbox",
++      "base": "pause-container",
++      "allowed": false,
++      "patch": [
++        {
++          "op": "replace",
++          "path": "/OCI/Mounts/5/source",
++          "value": "/run/kata-containers/sandbox/shm/../../shared/containers/evil"
++        }
++      ]
++    },
++    {
++      "description": "/dev/shm source merely containing the sandbox tmpfs path: pod_sandbox",
++      "base": "pause-container",
++      "allowed": false,
++      "patch": [
++        {
++          "op": "replace",
++          "path": "/OCI/Mounts/5/source",
++          "value": "/run/kata-containers/shared/containers/evil/run/kata-containers/sandbox/shm"
++        }
++      ]
++    },
++    {
++      "description": "/dev/shm source traversing out of the sandbox tmpfs: pod_container",
++      "base": "app-container",
++      "allowed": false,
++      "patch": [
++        {
++          "op": "replace",
++          "path": "/OCI/Mounts/12/source",
++          "value": "/run/kata-containers/sandbox/shm/../../shared/containers/evil"
++        }
++      ]
++    },
++    {
++      "description": "/dev/shm source merely containing the sandbox tmpfs path: pod_container",
++      "base": "app-container",
++      "allowed": false,
++      "patch": [
++        {
++          "op": "replace",
++          "path": "/OCI/Mounts/12/source",
++          "value": "/run/kata-containers/shared/containers/evil/run/kata-containers/sandbox/shm"
++        }
++      ]
++    }
++  ]
++}

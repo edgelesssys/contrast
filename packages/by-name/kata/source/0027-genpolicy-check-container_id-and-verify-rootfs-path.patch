@@ -1,0 +1,931 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Markus Rudy <mr@edgeless.systems>
+Date: Mon, 16 Nov 2026 21:47:00 +0100
+Subject: [PATCH] genpolicy: check container_id and verify rootfs path
+
+This is a squash of the following upstream security fixes:
+
+genpolicy: add container_id to testdata
+
+The field was absent in some synthetic requests, add it so that we can
+use it in policy rules.
+
+Signed-off-by: Markus Rudy <mr@edgeless.systems>
+
+genpolicy: exact match for OCI.Root.Path
+
+We have input.container_id at our disposal, so remove the old workaround
+for getting the bundle_id and do a string equality check instead of a
+regex.
+
+While touching this code, remove the alternative allow_by_anno rule.
+All policy containers have the sandbox-name annotation (added by
+get_container_annotations), so that rule never triggered.
+
+Signed-off-by: Markus Rudy <mr@edgeless.systems>
+
+genpolicy: add test for memory-backed emptyDir
+
+The existing test cases only exercise allow_mount_point_by_device_id,
+which performs a string equality check. A variant for memory-backed
+emptyDirs was missing, and this one does a regex match and thus should
+be tested more carefully against path traversal - such a test is
+included, too.
+
+Signed-off-by: Markus Rudy <mr@edgeless.systems>
+
+genpolicy: improve sandbox identity checks
+
+The rules used to have execution traces that bypassed the sandbox name
+checks. These were not required and are now removed, making the first
+variant of allow_by_anno obsolete.
+
+The sandbox name and namespace were also accessed through their
+annotation values in several places, now we obtain and validate them in
+allow_sandbox_identity and only use the validated values afterwards.
+This makes the second variant allow_by_anno obsolete, too, so now we're
+calling allow_by_sandbox_name directly.
+
+Includes an integration test with non-default namespace, which we were
+lacking so far.
+
+Signed-off-by: Markus Rudy <mr@edgeless.systems>
+---
+ src/tools/genpolicy/rules.rego                | 126 ++++++------------
+ .../cgroup_mount_extras/testcases.json        |  20 +--
+ .../createcontainer/env_vars/pod.yaml         |   5 +
+ .../createcontainer/env_vars/testcases.json   |  35 +++--
+ .../createcontainer/generate_name/pod.yaml    |   1 +
+ .../generate_name/testcases.json              |   7 +-
+ .../createcontainer/gid/testcases.json        |  25 ++--
+ .../gpu_vfio_cdi/testcases.json               |   2 +-
+ .../pinned/testcases.json                     |   2 +-
+ .../unpinned/testcases.json                   |   3 +-
+ .../testcases.json                            |  47 +++++++
+ .../image_host_pull/testcases.json            |   1 +
+ .../network_namespace/testcases.json          |   1 +
+ .../security_context/runas/testcases.json     |   3 +-
+ .../supplemental_groups/testcases.json        |   1 +
+ .../volumes/config_map/testcases.json         |   1 +
+ .../volumes/container_image/testcases.json    |   1 +
+ .../createcontainer/volumes/emptydir/pod.yaml |   5 +
+ .../volumes/emptydir/testcases.json           |  38 ++++++
+ 19 files changed, 193 insertions(+), 131 deletions(-)
+
+diff --git a/src/tools/genpolicy/rules.rego b/src/tools/genpolicy/rules.rego
+index 28692393000a1fd190b19fd51a62342766b01a63..2eccd1b4b8c4cc3563ebc269fd4f3c3d44c9023f 100644
+--- a/src/tools/genpolicy/rules.rego
++++ b/src/tools/genpolicy/rules.rego
+@@ -82,11 +82,6 @@ CreateContainerRequest := {"ops": ops, "allowed": true} if {
+     # array of possible state operations
+     ops_builder := []
+ 
+-    # check sandbox name
+-    sandbox_name = i_oci.Annotations[S_NAME_KEY]
+-    add_sandbox_name_to_state := state_allows("sandbox_name", sandbox_name)
+-    ops_builder1 := concat_op_if_not_null(ops_builder, add_sandbox_name_to_state)
+-
+     # Check if any element from the policy_data.containers array allows the input request.
+     some idx, p_container in policy_data.containers
+     print("======== CreateContainerRequest: trying next policy container")
+@@ -98,24 +93,20 @@ CreateContainerRequest := {"ops": ops, "allowed": true} if {
+ 
+     p_oci := p_container.OCI
+ 
+-    # check namespace
+-    p_namespace := p_oci.Annotations[S_NAMESPACE_KEY]
+-    i_namespace := i_oci.Annotations[S_NAMESPACE_KEY]
+-    print("CreateContainerRequest: p_namespace =", p_namespace, "i_namespace =", i_namespace)
+-    add_namespace_to_state := allow_namespace(p_namespace, i_namespace)
+-    ops_builder2 := concat_op_if_not_null(ops_builder1, add_namespace_to_state)
++    # check sandbox name and namespace
++    identity := allow_sandbox_identity(p_oci, i_oci, ops_builder)
+ 
+     print("CreateContainerRequest: p Readonly =", p_oci.Root.Readonly, "i Readonly =", i_oci.Root.Readonly)
+     p_oci.Root.Readonly == i_oci.Root.Readonly
+ 
+     allow_anno(p_container, i_oci)
+ 
+-    allow_by_anno(p_container, i_oci, i_storages)
++    allow_by_sandbox_name(p_container, i_oci, i_storages, identity.name, identity.namespace)
+ 
+     p_devices := p_container.devices
+     allow_devices(p_devices, i_devices, i_oci)
+ 
+-    ret := allow_linux(ops_builder2, p_oci, i_oci)
++    ret := allow_linux(identity.ops, p_oci, i_oci)
+     ret.allowed
+ 
+     # save to policy state
+@@ -161,16 +152,29 @@ allow_create_container_input if {
+     print("allow_create_container_input: true")
+ }
+ 
+-allow_namespace(p_namespace, i_namespace) = add_namespace if {
+-    p_namespace == i_namespace
+-    add_namespace := state_allows("namespace", i_namespace)
+-    print("allow_namespace 1: input namespace matches policy data")
+-}
++# Check the sandbox name and namespace annotations of the input against the
++# policy container. Returns the validated name and namespace, and the state
++# operations (appended to ops) that pin them for the remaining containers of
++# the pod.
++allow_sandbox_identity(p_oci, i_oci, ops) := result if {
++    p_name_re := p_oci.Annotations[S_NAME_KEY]
++    i_name := i_oci.Annotations[S_NAME_KEY]
++    print("allow_sandbox_identity: p_name_re =", p_name_re, "i_name =", i_name)
++    regex.match(p_name_re, i_name)
++    add_name_to_state := state_allows("sandbox_name", i_name)
+ 
+-allow_namespace(p_namespace, i_namespace) = add_namespace if {
+-    p_namespace == ""
+-    print("allow_namespace 2: no namespace found on policy data")
+-    add_namespace := state_allows("namespace", i_namespace)
++    p_namespace := p_oci.Annotations[S_NAMESPACE_KEY]
++    i_namespace := i_oci.Annotations[S_NAMESPACE_KEY]
++    print("allow_sandbox_identity: p_namespace =", p_namespace, "i_namespace =", i_namespace)
++    # If there was no namespace on the original resource p_namespace is empty and we allow any namespace.
++    p_namespace in ["", i_namespace]
++    add_namespace_to_state := state_allows("namespace", i_namespace)
++
++    result := {
++        "name": i_name,
++        "namespace": i_namespace,
++        "ops": concat_op_if_not_null(concat_op_if_not_null(ops, add_name_to_state), add_namespace_to_state),
++    }
+ }
+ 
+ # key hasn't been seen before, save key, value pair to state
+@@ -283,62 +287,20 @@ allow_anno_key_value(i_key, i_value, p_container) if {
+     print("allow_anno_key_value 3: true")
+ }
+ 
+-# Get the value of the S_NAME_KEY annotation and
+-# correlate it with other annotations and process fields.
+-allow_by_anno(p_container, i_oci, i_storages) if {
+-    print("allow_by_anno 1: start")
+-
+-    p_oci := p_container.OCI
+-    not p_oci.Annotations[S_NAME_KEY]
+-
+-    i_s_name := i_oci.Annotations[S_NAME_KEY]
+-    print("allow_by_anno 1: i_s_name =", i_s_name)
+-
+-    i_s_namespace := i_oci.Annotations[S_NAMESPACE_KEY]
+-    print("allow_by_anno 1: i_s_namespace =", i_s_namespace)
+-
+-    allow_by_sandbox_name(p_container, i_oci, i_storages, i_s_name, i_s_namespace)
+-
+-    print("allow_by_anno 1: true")
+-}
+-allow_by_anno(p_container, i_oci, i_storages) if {
+-    print("allow_by_anno 2: start")
+-
+-    p_oci := p_container.OCI
+-    p_s_name := p_oci.Annotations[S_NAME_KEY]
+-    i_s_name := i_oci.Annotations[S_NAME_KEY]
+-    print("allow_by_anno 2: i_s_name =", i_s_name, "p_s_name =", p_s_name)
+-
+-    allow_sandbox_name(p_s_name, i_s_name)
+-
+-    i_s_namespace := i_oci.Annotations[S_NAMESPACE_KEY]
+-    print("allow_by_anno 2: i_s_namespace =", i_s_namespace)
+-
+-    allow_by_sandbox_name(p_container, i_oci, i_storages, i_s_name, i_s_namespace)
+-
+-    print("allow_by_anno 2: true")
+-}
+-
++# Correlate the sandbox name and namespace (validated by
++# allow_sandbox_identity) with other annotations and process fields.
+ allow_by_sandbox_name(p_container, i_oci, i_storages, s_name, s_namespace) if {
+     print("allow_by_sandbox_name: start")
+ 
+     p_oci := p_container.OCI
+-    i_namespace := i_oci.Annotations[S_NAMESPACE_KEY]
+ 
+-    allow_by_container_types(p_oci, i_oci, s_name, i_namespace)
++    allow_by_container_types(p_oci, i_oci, s_name, s_namespace)
+     allow_by_bundle_or_sandbox_id(p_container, i_oci, i_storages)
+     allow_process(p_oci.Process, i_oci.Process, s_name, s_namespace)
+ 
+     print("allow_by_sandbox_name: true")
+ }
+ 
+-allow_sandbox_name(p_s_name, i_s_name) if {
+-    print("allow_sandbox_name: start")
+-    regex.match(p_s_name, i_s_name)
+-
+-    print("allow_sandbox_name: true")
+-}
+-
+ # Classify an OCI specification using its paired
+ # "io.kubernetes.cri.container-type" and
+ # "io.katacontainers.pkg.oci.container_type" annotations. Supported
+@@ -794,8 +756,7 @@ allow_linux_sysctl(p_linux, i_linux) if {
+     print("allow_linux_sysctl 2: true")
+ }
+ 
+-# Check the consistency of the input "io.katacontainers.pkg.oci.bundle_path"
+-# and io.kubernetes.cri.sandbox-id" values with other fields.
++# Check the consistency of the bundle-id and sandbox-id with other request fields.
+ allow_by_bundle_or_sandbox_id(p_container, i_oci, i_storages) if {
+     print("allow_by_bundle_or_sandbox_id: start")
+ 
+@@ -808,15 +769,15 @@ allow_by_bundle_or_sandbox_id(p_container, i_oci, i_storages) if {
+     print("allow_by_bundle_or_sandbox_id: sandbox_id =", sandbox_id, "regex =", p_regex)
+     regex.match(p_regex, sandbox_id)
+ 
++    bundle_id := input.container_id
++    regex.match("^[a-f0-9]{64}$", bundle_id)
++
+     i_root := i_oci.Root.Path
+     p_root_pattern1 := p_oci.Root.Path
+     p_root_pattern2 := replace(p_root_pattern1, "$(root_path)", policy_data.common.root_path)
+-    # Bundle path segment can be a 64-char hex (OCI bundle ID) or the runtime's container/bundle identifier used in paths (e.g. short ID or CRI container ID).
+-    p_root_pattern3 := replace(p_root_pattern2, "$(bundle-id)", "([0-9a-f]{64}|[a-z0-9][a-z0-9.-]*)")
+-    print("allow_by_bundle_or_sandbox_id: i_root =", i_root, "regex =", p_root_pattern3)
+-
+-    # Verify that the root path matches the substituted pattern and extract the bundle-id.
+-    bundle_id := regex.find_all_string_submatch_n(p_root_pattern3, i_root, 1)[0][1]
++    p_root := replace(p_root_pattern2, "$(bundle-id)", bundle_id)
++    print("allow_by_bundle_or_sandbox_id: i_root =", i_root, "p_root =", p_root)
++    i_root == p_root
+ 
+     # Match each input mount with a Policy mount.
+     # Reject possible attempts to match multiple input mounts with a single Policy mount.
+@@ -969,19 +930,8 @@ allow_var(p_process, i_process, i_var, s_name, s_namespace) if {
+     some p_var in p_process.Env
+     p_var2 := replace(p_var, "$(sandbox-name)", s_name)
+ 
+-    print("allow_var 2: p_var =", p_var)
+-
+-    p_var_split := split(p_var, "=")
+-    count(p_var_split) == 2
+-
+-    p_var_split[1] == "$(sandbox-name)"
+-
+-    i_var_split := split(i_var, "=")
+-    count(i_var_split) == 2
+-
+-    i_var_split[0] == p_var_split[0]
+-    regex.match(s_name, i_var_split[1])
+-
++    print("allow_var 2: p_var2 =", p_var2)
++    p_var2 == i_var
+     print("allow_var 2: true")
+ }
+ 
+diff --git a/src/tools/genpolicy/tests/policy/testdata/createcontainer/cgroup_mount_extras/testcases.json b/src/tools/genpolicy/tests/policy/testdata/createcontainer/cgroup_mount_extras/testcases.json
+index c75b561f527be77cc0c78a12969a9f36c75e76cb..d27aee554c1197440eec9d23ac3f68ef51e16894 100644
+--- a/src/tools/genpolicy/tests/policy/testdata/createcontainer/cgroup_mount_extras/testcases.json
++++ b/src/tools/genpolicy/tests/policy/testdata/createcontainer/cgroup_mount_extras/testcases.json
+@@ -5,7 +5,7 @@
+       "request": {
+         "OCI": {
+           "Annotations": {
+-            "io.katacontainers.pkg.oci.bundle_path": "/run/containerd/io.containerd.runtime.v2.task/k8s.io/gid",
++            "io.katacontainers.pkg.oci.bundle_path": "/run/containerd/io.containerd.runtime.v2.task/k8s.io/e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+             "io.katacontainers.pkg.oci.container_type": "pod_container",
+             "io.kubernetes.cri.container-name": "gid",
+             "io.kubernetes.cri.container-type": "container",
+@@ -164,7 +164,7 @@
+                 "rprivate",
+                 "rw"
+               ],
+-              "source": "/run/kata-containers/shared/containers/gid-4a4c20d48254d738-hosts",
++              "source": "/run/kata-containers/shared/containers/e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855-4a4c20d48254d738-hosts",
+               "type_": "bind"
+             },
+             {
+@@ -174,7 +174,7 @@
+                 "rprivate",
+                 "rw"
+               ],
+-              "source": "/run/kata-containers/shared/containers/gid-72cfcc0e64a0d1af-termination-log",
++              "source": "/run/kata-containers/shared/containers/e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855-72cfcc0e64a0d1af-termination-log",
+               "type_": "bind"
+             },
+             {
+@@ -184,7 +184,7 @@
+                 "rprivate",
+                 "rw"
+               ],
+-              "source": "/run/kata-containers/shared/containers/gid-89f0faae823d569c-hostname",
++              "source": "/run/kata-containers/shared/containers/e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855-89f0faae823d569c-hostname",
+               "type_": "bind"
+             },
+             {
+@@ -194,7 +194,7 @@
+                 "rprivate",
+                 "rw"
+               ],
+-              "source": "/run/kata-containers/shared/containers/gid-8c0d97703dbbb30e-resolv.conf",
++              "source": "/run/kata-containers/shared/containers/e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855-8c0d97703dbbb30e-resolv.conf",
+               "type_": "bind"
+             },
+             {
+@@ -212,7 +212,7 @@
+                 "rprivate",
+                 "ro"
+               ],
+-              "source": "/run/kata-containers/shared/containers/gid-be44d3a46e427870-serviceaccount",
++              "source": "/run/kata-containers/shared/containers/e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855-be44d3a46e427870-serviceaccount",
+               "type_": "bind"
+             }
+           ],
+@@ -302,16 +302,16 @@
+             }
+           },
+           "Root": {
+-            "Path": "/run/kata-containers/gid/rootfs",
++            "Path": "/run/kata-containers/e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855/rootfs",
+             "Readonly": false
+           },
+           "Solaris": null,
+           "Version": "1.1.0",
+           "Windows": null
+         },
+-        "container_id": "gid",
++        "container_id": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+         "devices": [],
+-        "exec_id": "gid",
++        "exec_id": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+         "sandbox_pidns": false,
+         "shared_mounts": [],
+         "stderr_port": 0,
+@@ -323,7 +323,7 @@
+             "driver_options": [],
+             "fs_group": null,
+             "fstype": "overlay",
+-            "mount_point": "/run/kata-containers/gid/rootfs",
++            "mount_point": "/run/kata-containers/e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855/rootfs",
+             "options": [],
+             "source": "ghcr.io/burgerdev/weird-images/gid@sha256:bdbb485bb9e3baf381a2957b9369b6051c6113097a5f8dcee27faff17624a2c0"
+           }
+diff --git a/src/tools/genpolicy/tests/policy/testdata/createcontainer/env_vars/pod.yaml b/src/tools/genpolicy/tests/policy/testdata/createcontainer/env_vars/pod.yaml
+index db533f9e5db5724b910ee610652c1515d2c8807a..4dd36396615429eb97ab260c6c2862ce9fb465e5 100644
+--- a/src/tools/genpolicy/tests/policy/testdata/createcontainer/env_vars/pod.yaml
++++ b/src/tools/genpolicy/tests/policy/testdata/createcontainer/env_vars/pod.yaml
+@@ -17,6 +17,11 @@ spec:
+         fieldRef:
+           apiVersion: v1
+           fieldPath: metadata.labels['labels.test.com/test-label1']
++    - name: TEST_VAR2
++      valueFrom:
++        fieldRef:
++          apiVersion: v1
++          fieldPath: metadata.name
+     securityContext:
+       runAsUser: 2
+       runAsGroup: 1
+diff --git a/src/tools/genpolicy/tests/policy/testdata/createcontainer/env_vars/testcases.json b/src/tools/genpolicy/tests/policy/testdata/createcontainer/env_vars/testcases.json
+index 442ed770f8dc01b05993ed708e66dac188b38dd3..56163a44b54a558e267c94c1ff9855747f05030d 100644
+--- a/src/tools/genpolicy/tests/policy/testdata/createcontainer/env_vars/testcases.json
++++ b/src/tools/genpolicy/tests/policy/testdata/createcontainer/env_vars/testcases.json
+@@ -5,7 +5,7 @@
+       "request": {
+         "OCI": {
+           "Annotations": {
+-            "io.katacontainers.pkg.oci.bundle_path": "/run/containerd/io.containerd.runtime.v2.task/k8s.io/gid",
++            "io.katacontainers.pkg.oci.bundle_path": "/run/containerd/io.containerd.runtime.v2.task/k8s.io/e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+             "io.katacontainers.pkg.oci.container_type": "pod_container",
+             "io.kubernetes.cri.container-name": "gid",
+             "io.kubernetes.cri.container-type": "container",
+@@ -162,7 +162,7 @@
+                 "rprivate",
+                 "rw"
+               ],
+-              "source": "/run/kata-containers/shared/containers/gid-4a4c20d48254d738-hosts",
++              "source": "/run/kata-containers/shared/containers/e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855-4a4c20d48254d738-hosts",
+               "type_": "bind"
+             },
+             {
+@@ -172,7 +172,7 @@
+                 "rprivate",
+                 "rw"
+               ],
+-              "source": "/run/kata-containers/shared/containers/gid-72cfcc0e64a0d1af-termination-log",
++              "source": "/run/kata-containers/shared/containers/e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855-72cfcc0e64a0d1af-termination-log",
+               "type_": "bind"
+             },
+             {
+@@ -182,7 +182,7 @@
+                 "rprivate",
+                 "rw"
+               ],
+-              "source": "/run/kata-containers/shared/containers/gid-89f0faae823d569c-hostname",
++              "source": "/run/kata-containers/shared/containers/e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855-89f0faae823d569c-hostname",
+               "type_": "bind"
+             },
+             {
+@@ -192,7 +192,7 @@
+                 "rprivate",
+                 "rw"
+               ],
+-              "source": "/run/kata-containers/shared/containers/gid-8c0d97703dbbb30e-resolv.conf",
++              "source": "/run/kata-containers/shared/containers/e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855-8c0d97703dbbb30e-resolv.conf",
+               "type_": "bind"
+             },
+             {
+@@ -210,7 +210,7 @@
+                 "rprivate",
+                 "ro"
+               ],
+-              "source": "/run/kata-containers/shared/containers/gid-be44d3a46e427870-serviceaccount",
++              "source": "/run/kata-containers/shared/containers/e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855-be44d3a46e427870-serviceaccount",
+               "type_": "bind"
+             }
+           ],
+@@ -276,7 +276,8 @@
+             "Env": [
+               "PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin",
+               "HOSTNAME=gid-experiment",
+-              "TEST_VAR1=test-value1"
++              "TEST_VAR1=test-value1",
++              "TEST_VAR2=gid-experiment"
+             ],
+             "NoNewPrivileges": false,
+             "OOMScoreAdj": 994,
+@@ -293,16 +294,16 @@
+             }
+           },
+           "Root": {
+-            "Path": "/run/kata-containers/gid/rootfs",
++            "Path": "/run/kata-containers/e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855/rootfs",
+             "Readonly": false
+           },
+           "Solaris": null,
+           "Version": "1.1.0",
+           "Windows": null
+         },
+-        "container_id": "gid",
++        "container_id": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+         "devices": [],
+-        "exec_id": "gid",
++        "exec_id": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+         "sandbox_pidns": false,
+         "shared_mounts": [],
+         "stderr_port": 0,
+@@ -314,7 +315,7 @@
+             "driver_options": [],
+             "fs_group": null,
+             "fstype": "overlay",
+-            "mount_point": "/run/kata-containers/gid/rootfs",
++            "mount_point": "/run/kata-containers/e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855/rootfs",
+             "options": [],
+             "source": "ghcr.io/burgerdev/weird-images/gid@sha256:bdbb485bb9e3baf381a2957b9369b6051c6113097a5f8dcee27faff17624a2c0"
+           }
+@@ -341,6 +342,18 @@
+           "value": "TEST_VAR1=test-value12"
+         }
+       ]
++    },
++    {
++      "description": "Environment variable valueFrom.fieldRef.fieldPath + metadata.name, unexpected value",
++      "base": "create-container",
++      "allowed": false,
++      "patch": [
++        {
++          "op": "replace",
++          "path": "/OCI/Process/Env/3",
++          "value": "TEST_VAR2=not the sandbox name!"
++        }
++      ]
+     }
+   ]
+ }
+diff --git a/src/tools/genpolicy/tests/policy/testdata/createcontainer/generate_name/pod.yaml b/src/tools/genpolicy/tests/policy/testdata/createcontainer/generate_name/pod.yaml
+index c094ee07738af299563c4a09232aef77d75af88e..2c160747a9b93b813429af877055bbd1b66f25ef 100644
+--- a/src/tools/genpolicy/tests/policy/testdata/createcontainer/generate_name/pod.yaml
++++ b/src/tools/genpolicy/tests/policy/testdata/createcontainer/generate_name/pod.yaml
+@@ -3,6 +3,7 @@ apiVersion: v1
+ kind: Pod
+ metadata:
+   generateName: dummy
++  namespace: my-namespace
+ spec:
+   runtimeClassName: kata-cc-isolation
+   containers:
+diff --git a/src/tools/genpolicy/tests/policy/testdata/createcontainer/generate_name/testcases.json b/src/tools/genpolicy/tests/policy/testdata/createcontainer/generate_name/testcases.json
+index e7b63ff6285bf5013140784c6b36ef5e047365cc..2b03cd7f87d78f31a6f488c0a2157886d783af5b 100644
+--- a/src/tools/genpolicy/tests/policy/testdata/createcontainer/generate_name/testcases.json
++++ b/src/tools/genpolicy/tests/policy/testdata/createcontainer/generate_name/testcases.json
+@@ -9,9 +9,9 @@
+             "io.katacontainers.pkg.oci.container_type": "pod_sandbox",
+             "io.kubernetes.cri.container-type": "sandbox",
+             "io.kubernetes.cri.sandbox-id": "0000000000000000000000000000000000000000000000000000000000000000",
+-            "io.kubernetes.cri.sandbox-log-directory": "/var/log/pods/default_dummysfx_00000000-0000-0000-0000-000000000000",
++            "io.kubernetes.cri.sandbox-log-directory": "/var/log/pods/my-namespace_dummysfx_00000000-0000-0000-0000-000000000000",
+             "io.kubernetes.cri.sandbox-name": "dummysfx",
+-            "io.kubernetes.cri.sandbox-namespace": "default",
++            "io.kubernetes.cri.sandbox-namespace": "my-namespace",
+             "nerdctl/network-namespace": "/var/run/netns/cni-00000000-0000-0000-0000-000000000000"
+           },
+           "Linux": {
+@@ -132,6 +132,7 @@
+           },
+           "Version": "1.1.0"
+         },
++        "container_id": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+         "storages": [
+           {
+             "driver": "image_guest_pull",
+@@ -161,7 +162,7 @@
+         {
+           "op": "replace",
+           "path": "/OCI/Annotations/io.kubernetes.cri.sandbox-log-directory",
+-          "value": "/var/log/pods/default_xyzdummy_00000000-0000-0000-0000-000000000000"
++          "value": "/var/log/pods/my-namespace_xyzdummy_00000000-0000-0000-0000-000000000000"
+         },
+         {
+           "op": "replace",
+diff --git a/src/tools/genpolicy/tests/policy/testdata/createcontainer/gid/testcases.json b/src/tools/genpolicy/tests/policy/testdata/createcontainer/gid/testcases.json
+index a6e765d308a2075bdaab24404c8d296223e7b88c..060be76902e053cb7235452e8eb4e52c69d2d6f3 100644
+--- a/src/tools/genpolicy/tests/policy/testdata/createcontainer/gid/testcases.json
++++ b/src/tools/genpolicy/tests/policy/testdata/createcontainer/gid/testcases.json
+@@ -5,7 +5,7 @@
+       "request": {
+         "OCI": {
+           "Annotations": {
+-            "io.katacontainers.pkg.oci.bundle_path": "/run/containerd/io.containerd.runtime.v2.task/k8s.io/gid",
++            "io.katacontainers.pkg.oci.bundle_path": "/run/containerd/io.containerd.runtime.v2.task/k8s.io/e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+             "io.katacontainers.pkg.oci.container_type": "pod_container",
+             "io.kubernetes.cri.container-name": "gid",
+             "io.kubernetes.cri.container-type": "container",
+@@ -162,7 +162,7 @@
+                 "rprivate",
+                 "rw"
+               ],
+-              "source": "/run/kata-containers/shared/containers/gid-4a4c20d48254d738-hosts",
++              "source": "/run/kata-containers/shared/containers/e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855-4a4c20d48254d738-hosts",
+               "type_": "bind"
+             },
+             {
+@@ -172,7 +172,7 @@
+                 "rprivate",
+                 "rw"
+               ],
+-              "source": "/run/kata-containers/shared/containers/gid-72cfcc0e64a0d1af-termination-log",
++              "source": "/run/kata-containers/shared/containers/e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855-72cfcc0e64a0d1af-termination-log",
+               "type_": "bind"
+             },
+             {
+@@ -182,7 +182,7 @@
+                 "rprivate",
+                 "rw"
+               ],
+-              "source": "/run/kata-containers/shared/containers/gid-89f0faae823d569c-hostname",
++              "source": "/run/kata-containers/shared/containers/e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855-89f0faae823d569c-hostname",
+               "type_": "bind"
+             },
+             {
+@@ -192,7 +192,7 @@
+                 "rprivate",
+                 "rw"
+               ],
+-              "source": "/run/kata-containers/shared/containers/gid-8c0d97703dbbb30e-resolv.conf",
++              "source": "/run/kata-containers/shared/containers/e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855-8c0d97703dbbb30e-resolv.conf",
+               "type_": "bind"
+             },
+             {
+@@ -210,7 +210,7 @@
+                 "rprivate",
+                 "ro"
+               ],
+-              "source": "/run/kata-containers/shared/containers/gid-be44d3a46e427870-serviceaccount",
++              "source": "/run/kata-containers/shared/containers/e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855-be44d3a46e427870-serviceaccount",
+               "type_": "bind"
+             }
+           ],
+@@ -300,16 +300,16 @@
+             }
+           },
+           "Root": {
+-            "Path": "/run/kata-containers/gid/rootfs",
++            "Path": "/run/kata-containers/e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855/rootfs",
+             "Readonly": false
+           },
+           "Solaris": null,
+           "Version": "1.1.0",
+           "Windows": null
+         },
+-        "container_id": "gid",
++        "container_id": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+         "devices": [],
+-        "exec_id": "gid",
++        "exec_id": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+         "sandbox_pidns": false,
+         "shared_mounts": [],
+         "stderr_port": 0,
+@@ -321,7 +321,7 @@
+             "driver_options": [],
+             "fs_group": null,
+             "fstype": "overlay",
+-            "mount_point": "/run/kata-containers/gid/rootfs",
++            "mount_point": "/run/kata-containers/e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855/rootfs",
+             "options": [],
+             "source": "ghcr.io/burgerdev/weird-images/gid@sha256:bdbb485bb9e3baf381a2957b9369b6051c6113097a5f8dcee27faff17624a2c0"
+           }
+@@ -346,11 +346,6 @@
+           "op": "replace",
+           "path": "/OCI/Process/User/AdditionalGids/0",
+           "value": 0
+-        },
+-        {
+-          "op": "replace",
+-          "path": "/OCI/Root/Path",
+-          "value": "/run/kata-containers/shared/containers/gid/rootfs"
+         }
+       ]
+     }
+diff --git a/src/tools/genpolicy/tests/policy/testdata/createcontainer/gpu_vfio_cdi/testcases.json b/src/tools/genpolicy/tests/policy/testdata/createcontainer/gpu_vfio_cdi/testcases.json
+index 916fec288a9a9ef3cbee64ae9385c617971f3f05..41266e272c4a5c93576b70483e4cfa5e83b12da6 100644
+--- a/src/tools/genpolicy/tests/policy/testdata/createcontainer/gpu_vfio_cdi/testcases.json
++++ b/src/tools/genpolicy/tests/policy/testdata/createcontainer/gpu_vfio_cdi/testcases.json
+@@ -206,7 +206,7 @@
+           "Version": "1.1.0",
+           "Windows": null
+         },
+-        "container_id": "gpu-container",
++        "container_id": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+         "devices": [
+           {
+             "container_path": "/dev/vfio/devices/vfio1",
+diff --git a/src/tools/genpolicy/tests/policy/testdata/createcontainer/image_guest_pull_source/pinned/testcases.json b/src/tools/genpolicy/tests/policy/testdata/createcontainer/image_guest_pull_source/pinned/testcases.json
+index 35befbf61db426be70a9fba193cab2310c493ab1..72e870da4f77ddcce6abe1f109c133e8205f15ce 100644
+--- a/src/tools/genpolicy/tests/policy/testdata/createcontainer/image_guest_pull_source/pinned/testcases.json
++++ b/src/tools/genpolicy/tests/policy/testdata/createcontainer/image_guest_pull_source/pinned/testcases.json
+@@ -298,7 +298,7 @@
+           "Version": "1.1.0",
+           "Windows": null
+         },
+-        "container_id": "dummy",
++        "container_id": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+         "storages": [
+           {
+             "driver": "image_guest_pull",
+diff --git a/src/tools/genpolicy/tests/policy/testdata/createcontainer/image_guest_pull_source/unpinned/testcases.json b/src/tools/genpolicy/tests/policy/testdata/createcontainer/image_guest_pull_source/unpinned/testcases.json
+index 1f1afe996658969bf1a3c6599eadd606f191da15..f5f17bb87debc81c872aa58c9c290f7327d6da5c 100644
+--- a/src/tools/genpolicy/tests/policy/testdata/createcontainer/image_guest_pull_source/unpinned/testcases.json
++++ b/src/tools/genpolicy/tests/policy/testdata/createcontainer/image_guest_pull_source/unpinned/testcases.json
+@@ -298,7 +298,7 @@
+           "Version": "1.1.0",
+           "Windows": null
+         },
+-        "container_id": "dummy",
++        "container_id": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+         "storages": [
+           {
+             "driver": "image_guest_pull",
+@@ -556,6 +556,7 @@
+           "Version": "1.1.0",
+           "Windows": null
+         },
++        "container_id": "a10abe57d2a2e47c30d5bd2427170e019fddc587a59d173544d87842f1905da4",
+         "storages": [
+           {
+             "driver": "image_guest_pull",
+diff --git a/src/tools/genpolicy/tests/policy/testdata/createcontainer/image_guest_pull_storage_validation/testcases.json b/src/tools/genpolicy/tests/policy/testdata/createcontainer/image_guest_pull_storage_validation/testcases.json
+index c8df15b38a52692ba4a930fda64f021510f2c4aa..e082b33f5c0b3dab91419727602ca9b473537f7b 100644
+--- a/src/tools/genpolicy/tests/policy/testdata/createcontainer/image_guest_pull_storage_validation/testcases.json
++++ b/src/tools/genpolicy/tests/policy/testdata/createcontainer/image_guest_pull_storage_validation/testcases.json
+@@ -144,6 +144,7 @@
+           },
+           "Version": "1.1.0"
+         },
++        "container_id": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+         "storages": [
+           {
+             "driver": "blk",
+@@ -172,6 +173,28 @@
+     }
+   },
+   "cases": [
++    {
++      "description": "invalid root path - bundle ID injection (needs to be tested first because of state mechanics)",
++      "base": "create-container",
++      "allowed": false,
++      "patch": [
++        {
++          "op": "replace",
++          "path": "/container_id",
++          "value": "shared/containers/foo-bar"
++        },
++        {
++          "op": "replace",
++          "path": "/OCI/Root/Path",
++          "value": "/run/kata-containers/shared/containers/foo-bar/rootfs"
++        },
++        {
++          "op": "replace",
++          "path": "/storages/1/mount_point",
++          "value": "/run/kata-containers/shared/containers/foo-bar/rootfs"
++        }
++      ]
++    },
+     {
+       "description": "valid image_guest_pull storage",
+       "base": "create-container",
+@@ -190,6 +213,30 @@
+         }
+       ]
+     },
++    {
++      "description": "invalid root path - path traversal",
++      "base": "create-container",
++      "allowed": false,
++      "patch": [
++        {
++          "op": "replace",
++          "path": "/OCI/Root/Path",
++          "value": "/run/kata-containers/e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855/rootfs/../../../.."
++        }
++      ]
++    },
++    {
++      "description": "invalid root path - prefix",
++      "base": "create-container",
++      "allowed": false,
++      "patch": [
++        {
++          "op": "replace",
++          "path": "/OCI/Root/Path",
++          "value": "/run/kata-containers/shared/containers/foo-bar/run/kata-containers/e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855/rootfs"
++        }
++      ]
++    },
+     {
+       "description": "OCI mount sourced from image_guest_pull rootfs",
+       "base": "create-container",
+diff --git a/src/tools/genpolicy/tests/policy/testdata/createcontainer/image_host_pull/testcases.json b/src/tools/genpolicy/tests/policy/testdata/createcontainer/image_host_pull/testcases.json
+index 3d8b0fd6803acf6750d8d4e33b2e2a0fb5bf536f..68e4dbc3dee65cf3e721d2ad38e39089a4a914f5 100644
+--- a/src/tools/genpolicy/tests/policy/testdata/createcontainer/image_host_pull/testcases.json
++++ b/src/tools/genpolicy/tests/policy/testdata/createcontainer/image_host_pull/testcases.json
+@@ -132,6 +132,7 @@
+           },
+           "Version": "1.1.0"
+         },
++        "container_id": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+         "storages": []
+       }
+     }
+diff --git a/src/tools/genpolicy/tests/policy/testdata/createcontainer/network_namespace/testcases.json b/src/tools/genpolicy/tests/policy/testdata/createcontainer/network_namespace/testcases.json
+index 56fc1dc382410cbf6eb0e75b83ce1035d03e8387..8ca3d0569eb53d759f9e3babc8de356851f86718 100644
+--- a/src/tools/genpolicy/tests/policy/testdata/createcontainer/network_namespace/testcases.json
++++ b/src/tools/genpolicy/tests/policy/testdata/createcontainer/network_namespace/testcases.json
+@@ -132,6 +132,7 @@
+           },
+           "Version": "1.1.0"
+         },
++        "container_id": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+         "storages": [
+           {
+             "driver": "image_guest_pull",
+diff --git a/src/tools/genpolicy/tests/policy/testdata/createcontainer/security_context/runas/testcases.json b/src/tools/genpolicy/tests/policy/testdata/createcontainer/security_context/runas/testcases.json
+index aa81fef66c226e60921aa604463d1e40fc029b6c..927eaec16b569bf38236c492a29e828904ad6677 100644
+--- a/src/tools/genpolicy/tests/policy/testdata/createcontainer/security_context/runas/testcases.json
++++ b/src/tools/genpolicy/tests/policy/testdata/createcontainer/security_context/runas/testcases.json
+@@ -244,6 +244,7 @@
+           "Version": "1.1.0",
+           "Windows": null
+         },
++        "container_id": "a10abe57d2a2e47c30d5bd2427170e019fddc587a59d173544d87842f1905da4",
+         "storages": [
+           {
+             "driver": "image_guest_pull",
+@@ -585,7 +586,7 @@
+           "Version": "1.1.0",
+           "Windows": null
+         },
+-        "container_id": "dummy",
++        "container_id": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+         "storages": [
+           {
+             "driver": "image_guest_pull",
+diff --git a/src/tools/genpolicy/tests/policy/testdata/createcontainer/security_context/supplemental_groups/testcases.json b/src/tools/genpolicy/tests/policy/testdata/createcontainer/security_context/supplemental_groups/testcases.json
+index 3ab3054a4a854d6e446955d9965bc742e4d0e591..b4e58384f068d951f816f6bfe51486775d2ca216 100644
+--- a/src/tools/genpolicy/tests/policy/testdata/createcontainer/security_context/supplemental_groups/testcases.json
++++ b/src/tools/genpolicy/tests/policy/testdata/createcontainer/security_context/supplemental_groups/testcases.json
+@@ -330,6 +330,7 @@
+           "Version": "1.1.0",
+           "Windows": null
+         },
++        "container_id": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+         "storages": [
+           {
+             "driver": "image_guest_pull",
+diff --git a/src/tools/genpolicy/tests/policy/testdata/createcontainer/volumes/config_map/testcases.json b/src/tools/genpolicy/tests/policy/testdata/createcontainer/volumes/config_map/testcases.json
+index 2c06c5fc1052dd39a339fdb3c48100bc7e166eb3..38f1c28088db2684f2c731cc9cefd9974edd830d 100644
+--- a/src/tools/genpolicy/tests/policy/testdata/createcontainer/volumes/config_map/testcases.json
++++ b/src/tools/genpolicy/tests/policy/testdata/createcontainer/volumes/config_map/testcases.json
+@@ -131,6 +131,7 @@
+           },
+           "Version": "1.1.0"
+         },
++        "container_id": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+         "storages": [
+           {
+             "driver": "image_guest_pull",
+diff --git a/src/tools/genpolicy/tests/policy/testdata/createcontainer/volumes/container_image/testcases.json b/src/tools/genpolicy/tests/policy/testdata/createcontainer/volumes/container_image/testcases.json
+index b86f3bf3448968b1b7698b2465f04e8aab2a56f4..ff7658e6a13e69f61bd311a424eb6efa605282a7 100644
+--- a/src/tools/genpolicy/tests/policy/testdata/createcontainer/volumes/container_image/testcases.json
++++ b/src/tools/genpolicy/tests/policy/testdata/createcontainer/volumes/container_image/testcases.json
+@@ -121,6 +121,7 @@
+           },
+           "Version": "1.1.0"
+         },
++        "container_id": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+         "storages": [
+           {
+             "driver": "image_guest_pull",
+diff --git a/src/tools/genpolicy/tests/policy/testdata/createcontainer/volumes/emptydir/pod.yaml b/src/tools/genpolicy/tests/policy/testdata/createcontainer/volumes/emptydir/pod.yaml
+index 9e4c4bfaa36d90f3d676fc3efa0ed9fea18087a0..bf6aa47f8c66d9076a55743a0de0a8130077509a 100644
+--- a/src/tools/genpolicy/tests/policy/testdata/createcontainer/volumes/emptydir/pod.yaml
++++ b/src/tools/genpolicy/tests/policy/testdata/createcontainer/volumes/emptydir/pod.yaml
+@@ -18,6 +18,8 @@ spec:
+       readOnly: true
+     - mountPath: /mnt/test4
+       name: test-volume2
++    - mountPath: /mnt/test5
++      name: test-volume3
+     securityContext:
+       runAsUser: 65535
+       runAsGroup: 0
+@@ -26,3 +28,6 @@ spec:
+     emptyDir: {}
+   - name: test-volume2
+     emptyDir: {}
++  - name: test-volume3
++    emptyDir:
++      medium: Memory
+diff --git a/src/tools/genpolicy/tests/policy/testdata/createcontainer/volumes/emptydir/testcases.json b/src/tools/genpolicy/tests/policy/testdata/createcontainer/volumes/emptydir/testcases.json
+index ec6ef315bdaad6c205a05add4a3c9a56258df3e2..5031e85f77a3bab6012bd71ed02ddf19fa50867f 100644
+--- a/src/tools/genpolicy/tests/policy/testdata/createcontainer/volumes/emptydir/testcases.json
++++ b/src/tools/genpolicy/tests/policy/testdata/createcontainer/volumes/emptydir/testcases.json
+@@ -89,6 +89,16 @@
+               ],
+               "source": "/run/kata-containers/sandbox/storage/MDIvMDI=",
+               "type_": "bind"
++            },
++            {
++              "destination": "/mnt/test5",
++              "options": [
++                "rbind",
++                "rprivate",
++                "rw"
++              ],
++              "source": "/run/kata-containers/sandbox/ephemeral/test-volume3",
++              "type_": "bind"
+             }
+           ],
+           "Process": {
+@@ -164,6 +174,7 @@
+           },
+           "Version": "1.1.0"
+         },
++        "container_id": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+         "storages": [
+           {
+             "driver": "blk",
+@@ -225,6 +236,16 @@
+             "mount_point": "/run/kata-containers/e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855/rootfs",
+             "options": [],
+             "source": "registry.k8s.io/pause@sha256:3d380ca8864549e74af4b29c10f9cb0956236dfb01c40ca076fb6c37253234db"
++          },
++          {
++            "driver": "ephemeral",
++            "driver_options": [],
++            "fs_group": null,
++            "fstype": "tmpfs",
++            "mount_point": "/run/kata-containers/sandbox/ephemeral/test-volume3",
++            "options": [],
++            "shared": false,
++            "source": "tmpfs"
+           }
+         ]
+       }
+@@ -544,6 +565,23 @@
+           ]
+         }
+       ]
++    },
++    {
++      "description": "storage: path traversal in mount_point",
++      "base": "create-container",
++      "allowed": false,
++      "patch": [
++        {
++          "op": "replace",
++          "path": "/OCI/Mounts/3/source",
++          "value": "/run/kata-containers/sandbox/ephemeral/test-volume3/../../../shared/containers/foo-bar"
++        },
++        {
++          "op": "replace",
++          "path": "/storages/5/mount_point",
++          "value": "/run/kata-containers/sandbox/ephemeral/test-volume3/../../../shared/containers/foo-bar"
++        }
++      ]
+     }
+   ]
+ }
