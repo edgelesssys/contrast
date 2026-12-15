@@ -61,4 +61,10 @@ edk2.mkDerivation "OvmfPkg/IntelTdx/IntelTdxX64.dsc" {
     "pic"
     "fortify"
   ];
+
+  postInstall = ''
+    mv "$out" tmp
+    mkdir -p "$out/FV"
+    cp tmp/FV/OVMF.fd "$out/FV"
+  '';
 }
