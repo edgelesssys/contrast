@@ -4,7 +4,6 @@
 {
   lib,
   writeShellApplication,
-  runCommand,
   nixos,
   jq,
   snphost,
@@ -18,14 +17,6 @@
 }:
 
 let
-  # Avoid shipping all of the unrelated OVMF build outputs (~hundreds of MB).
-  ovmfSNP = runCommand "OVMF-SNP" { } ''
-    cp ${OVMF-SNP}/FV/OVMF.fd $out
-  '';
-  ovmfTDX = runCommand "OVMF-TDX" { } ''
-    cp ${OVMF-TDX}/FV/OVMF.fd $out
-  '';
-
   # VM image that will be started with QEMU.
   # Provides kernel, kernel commandline and initrd.
   image = nixos [
@@ -104,8 +95,8 @@ writeShellApplication {
     snphost
   ];
   runtimeEnv = {
-    OVMF_SNP = ovmfSNP;
-    OVMF_TDX = ovmfTDX;
+    OVMF_SNP = "${OVMF-SNP}/FV/OVMF.fd";
+    OVMF_TDX = "${OVMF-TDX}/FV/OVMF.fd";
     KERNEL = "${image.config.system.build.kernel}/bzImage";
     INITRD = "${image.config.system.build.initialRamdisk}/initrd";
     CMDLINE = lib.concatStringsSep " " image.config.boot.kernelParams;
