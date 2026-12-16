@@ -15,9 +15,21 @@ The check compares the generators with the lists in `initrd.json` and
 * Add a service in both stages and a generator in the final system. They
   appear in the unfiltered directories. With selection enabled, the three
   output directories stay unchanged.
-* Add `lastlog2-import.service` to the Kata target's Wants. The selection
+* Add `post-boot.service` to the Kata target's Wants. The selection
   permits the new dependency because both units are already installed.
   Reviewing unit names alone misses this change.
+
+## Selection
+
+The kernel configuration disables `kexec`, suspend, hibernation, Bluetooth,
+audio, backlight control and RF kill. The inventories omit their units.
+The image uses a fixed partition layout, so it also omits runtime
+repartitioning and factory reset. The guest has no previous login database
+to migrate from its tmpfs-backed `/var` and doesn't use `systemd-nspawn` or capsules.
+
+Neither stage uses `systemd.run=`, and the final system has no `/etc/clonetab`.
+Both stages keep the debug generator for kernel command line masks, the
+`fstab` generator for mounts and the verity generator for dm-verity.
 
 ## Scope
 

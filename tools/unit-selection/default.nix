@@ -37,7 +37,7 @@ let
   ];
   activation = make [
     ./selection.nix
-    { systemd.targets.kata-containers.wants = [ "lastlog2-import.service" ]; }
+    { systemd.targets.kata-containers.wants = [ "post-boot.service" ]; }
   ];
 in
 {
@@ -80,11 +80,17 @@ in
         done | sort > actual
         diff -u expected actual
 
+        # Removing a unit must also remove links pulling it into a target.
+        find -L ${selected.init} ${selected.root} -type l -print > broken
+        test ! -s broken || { cat broken >&2; exit 1; }
+
         # Adding a dependency between approved units leaves the filenames unchanged.
         (cd ${selected.root} && find . | sort) > before
         (cd ${activation.root} && find . | sort) > after
         cmp before after
-        grep '^Wants=.*lastlog2-import.service' ${activation.root}/kata-containers.target
+        test -f ${selected.root}/post-boot.service
+        if grep '^Wants=.*post-boot[.]service' ${selected.root}/kata-containers.target; then exit 1; fi
+        grep '^Wants=.*post-boot[.]service' ${activation.root}/kata-containers.target
         touch "$out"
       '';
 }
