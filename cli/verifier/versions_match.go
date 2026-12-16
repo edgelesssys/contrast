@@ -44,7 +44,7 @@ func (v *VersionsMatch) Verify(toVerify any) error {
 		if meta != nil {
 			podRole = meta.Labels[kuberesource.ContrastRoleLabelKey]
 		}
-		for _, container := range spec.Containers {
+		for _, container := range append(spec.Containers, spec.InitContainers...) {
 			if !needsImageVersionCheck(ptr.Deref(container.Name, ""), podRole) {
 				continue
 			}

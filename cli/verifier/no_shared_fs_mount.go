@@ -16,7 +16,7 @@ const errorMessageTemplate = "volumeMount %q refers to an unsupported %s; suppor
 // NoSharedFSMount verifies that no filesystems are shared with the root.
 func NoSharedFSMount(spec *applycorev1.PodSpecApplyConfiguration) error {
 	var findings error
-	for _, container := range spec.Containers {
+	for _, container := range append(spec.Containers, spec.InitContainers...) {
 		for _, mount := range container.VolumeMounts {
 			if mount.Name == nil {
 				findings = errors.Join(findings, errors.New("volumeMount without a name"))

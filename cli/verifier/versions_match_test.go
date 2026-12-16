@@ -53,6 +53,21 @@ spec:
     - name: contrast-initializer
       image: ghcr.io/edgelesssys/contrast/coordinator@sha256:65e7832acb46d952d5c96c824d6f370999b8f3d547b3c2c449e82d8dc4b4816c
 `
+
+	podWithInitContainerVersionTemplate = `
+apiVersion: v1
+kind: Pod
+metadata:
+  name: test
+spec:
+  runtimeClassName: contrast-cc
+  initContainers:
+    - name: contrast-initializer
+      image: ghcr.io/edgelesssys/contrast/initializer:%s@sha256:65e7832acb46d952d5c96c824d6f370999b8f3d547b3c2c449e82d8dc4b4816c
+  containers:
+    - name: main
+      image: bash@sha256:0000000000000000000000000000000000000000000000000000000000000000
+`
 )
 
 func TestVerifyVersionsMatch(t *testing.T) {
@@ -76,6 +91,20 @@ func TestVerifyVersionsMatch(t *testing.T) {
 		},
 		"cli version older": {
 			k8sObjectYAML: fmt.Appendf(nil, statefulSetWithVersionTemplate, "v1.13.0"),
+			version:       "v1.12.0",
+			wantErr:       true,
+		},
+		"versions match initContainer": {
+			k8sObjectYAML: fmt.Appendf(nil, podWithInitContainerVersionTemplate, "v1.13.0"),
+			version:       "v1.13.0",
+		},
+		"cli version newer initContainer": {
+			k8sObjectYAML: fmt.Appendf(nil, podWithInitContainerVersionTemplate, "v1.12.0"),
+			version:       "v1.13.0",
+			wantErr:       true,
+		},
+		"cli version older initContainer": {
+			k8sObjectYAML: fmt.Appendf(nil, podWithInitContainerVersionTemplate, "v1.13.0"),
 			version:       "v1.12.0",
 			wantErr:       true,
 		},
