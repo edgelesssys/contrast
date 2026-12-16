@@ -61,6 +61,7 @@ func KataRuntimeConfig(
 		// early boot output from OVMF firmware. The console watcher reads this
 		// and logs it to the journal.
 		config.Hypervisor["qemu"]["use_legacy_serial"] = true
+		config.Hypervisor["qemu"]["extra_monitor_socket"] = "qmp"
 	}
 
 	// Use the resources installed by Contrast node-installer.
