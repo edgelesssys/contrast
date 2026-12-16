@@ -44,7 +44,7 @@ func TestOverrideConfig(t *testing.T) {
 			require.NoError(err)
 
 			configBytes := cfg.Marshal()
-			assert.Equal(tc.want, configBytes)
+			assert.Equal(string(tc.want), string(configBytes))
 		})
 	}
 }
