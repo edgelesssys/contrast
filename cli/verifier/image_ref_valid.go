@@ -31,7 +31,7 @@ func (v *ImageRefValid) Verify(toVerify any) error {
 			return spec
 		}
 
-		for _, container := range spec.Containers {
+		for _, container := range append(spec.Containers, spec.InitContainers...) {
 			if container.Image == nil || *container.Image == "" {
 				findings = errors.Join(findings, fmt.Errorf("the container '%s' failed verification. It has no image specified", ptr.Deref(container.Name, "")))
 				continue
