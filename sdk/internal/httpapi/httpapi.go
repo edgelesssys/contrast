@@ -22,6 +22,7 @@ import (
 	"net/url"
 
 	"github.com/edgelesssys/contrast/apitypes"
+	"github.com/edgelesssys/contrast/sdk/internal/apiversion"
 )
 
 // ErrBaseURLUnset is returned when a request is attempted without a base URL.
@@ -68,6 +69,7 @@ func (c *Client) resolveURL(path string) (string, error) {
 // DoJSON sends reqBody JSON-encoded to the given API path and returns the raw response body.
 //
 // If the Coordinator responds with a non-OK status, the body is parsed into an [apitypes.APIError].
+// If its code is [apitypes.ErrorCodeAPIVersionTooOld], the error also wraps [apiversion.ErrMinimumUnmet].
 func (c *Client) DoJSON(ctx context.Context, method, path string, reqBody any) ([]byte, error) {
 	reqURL, err := c.resolveURL(path)
 	if err != nil {
@@ -111,6 +113,10 @@ func (c *Client) DoJSON(ctx context.Context, method, path string, reqBody any) (
 			apiErr.Err = httpResp.Status
 		}
 		apiErr.StatusCode = httpResp.StatusCode
+		if apiErr.Code == apitypes.ErrorCodeAPIVersionTooOld {
+			// The pin is the deployment's instead of the caller's, but it's unmet all the same.
+			return nil, fmt.Errorf("%w: %w", apiversion.ErrMinimumUnmet, apiErr)
+		}
 		return nil, apiErr
 	}
 

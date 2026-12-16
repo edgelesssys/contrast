@@ -7,6 +7,7 @@ package httpapi
 
 import (
 	"encoding/json"
+	"errors"
 	"io"
 	"log/slog"
 	"net/http"
@@ -15,6 +16,7 @@ import (
 
 	"github.com/edgelesssys/contrast/apitypes"
 	apitypesv1 "github.com/edgelesssys/contrast/apitypes/apiv1"
+	"github.com/edgelesssys/contrast/sdk/internal/apiversion"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -111,12 +113,19 @@ func TestDoJSONError(t *testing.T) {
 		status int
 		body   string
 
-		wantErrMsg string
+		wantErrMsg       string
+		wantMinimumUnmet bool
 	}{
 		"coordinator error body": {
 			status:     http.StatusPreconditionFailed,
 			body:       `{"version":"v1.2.3","status_code":412,"error":"no manifest set"}`,
 			wantErrMsg: "no manifest set",
+		},
+		"API version too old": {
+			status:           http.StatusNotAcceptable,
+			body:             `{"version":"v1.2.3","status_code":406,"code":"api_version_too_old","error":"API version rejected by the manifest"}`,
+			wantErrMsg:       "API version rejected by the manifest",
+			wantMinimumUnmet: true,
 		},
 		"valid JSON without an error message": {
 			status:     http.StatusBadGateway,
@@ -149,6 +158,7 @@ func TestDoJSONError(t *testing.T) {
 			assert.Equal(tc.status, apiErr.StatusCode)
 			assert.Equal(tc.wantErrMsg, apiErr.Err)
 			assert.Contains(err.Error(), tc.wantErrMsg)
+			assert.Equal(tc.wantMinimumUnmet, errors.Is(err, apiversion.ErrMinimumUnmet))
 		})
 	}
 }

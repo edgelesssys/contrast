@@ -47,7 +47,7 @@ type CoordinatorState struct {
 // Pass the result to [API.ValidateAttestation] before relying on it.
 //
 // If the SDK client pins a minimum API version newer than v1, no request is sent and the SDK's
-// ErrMinimumAPIVersionUnmet is returned.
+// ErrMinimumAPIVersionUnmet is returned. It's also returned if the Coordinator's manifest pins such a version.
 func (a *API) GetAttestation(ctx context.Context, nonce []byte) ([]byte, error) {
 	if len(nonce) != apitypesv1.NonceSize {
 		return nil, fmt.Errorf("bad nonce length: got %d, want %d", len(nonce), apitypesv1.NonceSize)
