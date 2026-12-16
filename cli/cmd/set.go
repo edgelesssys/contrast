@@ -452,17 +452,25 @@ type httpSetRequest struct {
 	workloadOwnerKey *ecdsa.PrivateKey
 }
 
-// setManifestHTTP sets the manifest through the Coordinator's HTTP API and validates the attested result.
-func setManifestHTTP(ctx context.Context, out io.Writer, req *httpSetRequest, log *slog.Logger) (result *apiv1.SetManifestResult, retErr error) {
+// newHTTPAPIClient returns an SDK client for the Coordinator's HTTP API at baseURL.
+func newHTTPAPIClient(baseURL, collateralProxy, minimumAPIVersion string, log *slog.Logger) (*sdk.Client, error) {
 	kdsDir, err := cachedir("kds")
 	if err != nil {
 		return nil, fmt.Errorf("getting cache dir: %w", err)
 	}
-	client := sdk.New(req.baseURL).
+	return sdk.New(baseURL).
 		WithSlog(log).
 		WithFSStore(afero.NewBasePathFs(afero.NewOsFs(), kdsDir)).
-		WithCollateralProxy(req.collateralProxy).
-		WithMinimumAPIVersion(req.minimumAPIVersion)
+		WithCollateralProxy(collateralProxy).
+		WithMinimumAPIVersion(minimumAPIVersion), nil
+}
+
+// setManifestHTTP sets the manifest through the Coordinator's HTTP API and validates the attested result.
+func setManifestHTTP(ctx context.Context, out io.Writer, req *httpSetRequest, log *slog.Logger) (result *apiv1.SetManifestResult, retErr error) {
+	client, err := newHTTPAPIClient(req.baseURL, req.collateralProxy, req.minimumAPIVersion, log)
+	if err != nil {
+		return nil, err
+	}
 
 	spinner := spinner.New("  Waiting for coordinator ", 500*time.Millisecond, out)
 	spinner.Start()
