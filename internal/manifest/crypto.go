@@ -4,6 +4,7 @@
 package manifest
 
 import (
+	"crypto"
 	"crypto/ecdsa"
 	"crypto/elliptic"
 	"crypto/rand"
@@ -195,4 +196,20 @@ func ExtractWorkloadOwnerPublicKey(keyData []byte) ([]byte, error) {
 	default:
 		return nil, fmt.Errorf("unsupported PEM block type: %s", block.Type)
 	}
+}
+
+// seedshareOwnerSaltLength is the salt length of the RSASSA-PSS signatures of seed share owners.
+const seedshareOwnerSaltLength = sha256.Size
+
+// SignSeedshareOwnerDigest signs a 32-byte digest with a seed share owner key.
+//
+// The signature is RSASSA-PSS with SHA-256 and MGF1 with SHA-256. The digest is used directly as the message hash
+// and isn't hashed again.
+func SignSeedshareOwnerDigest(key *rsa.PrivateKey, digest []byte) ([]byte, error) {
+	return rsa.SignPSS(rand.Reader, key, crypto.SHA256, digest, &rsa.PSSOptions{SaltLength: seedshareOwnerSaltLength})
+}
+
+// VerifySeedshareOwnerSignature verifies a signature made by [SignSeedshareOwnerDigest].
+func VerifySeedshareOwnerSignature(key *rsa.PublicKey, digest, signature []byte) error {
+	return rsa.VerifyPSS(key, crypto.SHA256, digest, signature, &rsa.PSSOptions{SaltLength: seedshareOwnerSaltLength})
 }

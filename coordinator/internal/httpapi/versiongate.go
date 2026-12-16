@@ -37,8 +37,9 @@ func (g *APIVersionGate) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		g.Next.ServeHTTP(w, r)
 		return
 	case errors.Is(err, stateguard.ErrStaleState):
-		// The pin of the latest manifest is unknown until recovery, so fail closed.
-		writeJSONError(w, http.StatusPreconditionFailed, userapi.ErrNeedsRecovery)
+		// The pin of the latest manifest is unknown until recovery. The wrapped endpoints handle a stale Coordinator
+		// themselves, and recovery enforces the pin of the manifest it recovers.
+		g.Next.ServeHTTP(w, r)
 		return
 	case err != nil:
 		writeJSONError(w, http.StatusInternalServerError, fmt.Errorf("%w: %w", errGettingState, err))

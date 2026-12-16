@@ -27,6 +27,8 @@ func errorCode(err error, statusCode int) apitypes.ErrorCode {
 	case errors.Is(err, userapi.ErrTransitionMismatch),
 		errors.Is(err, stateguard.ErrConcurrentUpdate):
 		return apitypes.ErrorCodeManifestConflict
+	case errors.Is(err, errNoPendingKey):
+		return apitypes.ErrorCodeNoPendingKey
 	case errors.Is(err, userapi.ErrInvalidSignature):
 		return apitypes.ErrorCodeInvalidSignature
 	case errors.Is(err, userapi.ErrAPIVersionTooOld):

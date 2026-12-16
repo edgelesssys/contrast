@@ -51,6 +51,11 @@ func TestErrorCode(t *testing.T) {
 			statusCode: http.StatusPreconditionFailed,
 			want:       apitypes.ErrorCodeManifestConflict,
 		},
+		"no pending key": {
+			err:        errNoPendingKey,
+			statusCode: http.StatusPreconditionFailed,
+			want:       apitypes.ErrorCodeNoPendingKey,
+		},
 		"invalid signature": {
 			err:        userapi.ErrInvalidSignature,
 			statusCode: http.StatusForbidden,
