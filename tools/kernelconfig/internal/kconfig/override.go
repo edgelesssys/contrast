@@ -26,7 +26,14 @@ func OverrideConfig(baseConfig []byte, isGPU bool) (*Config, error) {
 	config.Set("CONFIG_ATA_PIIX", "y")
 	config.Set("CONFIG_DMIID", "y")
 
-	// Our VMs use ACPI-based PCI hotplug, which claims the QEMU bridge slots first.
+	// We don't want any surprise devices while containers are running, so we disable PCI hotplug.
+	// This means all GPUs need to be cold-plugged. Disk devices are unknown at sandbox creation
+	// time, but we're using virtio-scsi for those.
+	config.Unset("CONFIG_HOTPLUG_PCI")
+	config.Unset("CONFIG_HOTPLUG_PCI_ACPI")
+	config.Unset("CONFIG_HOTPLUG_PCI_PCIE")
+
+	// But even if we were using ACPI-based PCI hotplug, it would claim the QEMU bridge slots first.
 	// The redundant SHPC driver then fails its pci_hp_register with -EBUSY ("Slot initialization failed").
 	config.Unset("CONFIG_HOTPLUG_PCI_SHPC")
 
