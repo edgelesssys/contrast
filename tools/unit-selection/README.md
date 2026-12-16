@@ -27,6 +27,11 @@ The image uses a fixed partition layout, so it also omits runtime
 repartitioning and factory reset. The guest has no previous login database
 to migrate from its tmpfs-backed `/var` and doesn't use `systemd-nspawn` or capsules.
 
+Both Kata runtimes already mask the `networkd` service and socket. The
+selection omits `networkd`, `machined` and `portabled`, including their D-Bus
+aliases. It also drops the weekly `fstrim` timer and service. Long-lived
+guests lose scheduled discard on filesystems that support it.
+
 Neither stage uses `systemd.run=`, and the final system has no `/etc/clonetab`.
 Both stages keep the debug generator for kernel command line masks, the
 `fstab` generator for mounts and the verity generator for dm-verity.
