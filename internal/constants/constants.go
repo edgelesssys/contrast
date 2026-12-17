@@ -71,3 +71,8 @@ const (
 	// proxy. It is read by the coordinator and the initializer. empty means fetch directly.
 	CollateralProxyEnvVar = "CONTRAST_COLLATERAL_PROXY"
 )
+
+const (
+	// GPUCountInitdataKey is the top level key in the initdata `Data` field that holds the expected number of GPUs.
+	GPUCountInitdataKey = "contrast.gpu-count"
+)
