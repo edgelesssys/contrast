@@ -7,7 +7,7 @@
 #
 # The image replacements must already be written to
 # cli/cmd/assets/image-replacements.txt, as they are embedded into the CLI.
-# <system> must match the host system of the CLI build.
+# Building for a system other than the host needs a Nix builder for it.
 
 set -euo pipefail
 
@@ -27,12 +27,12 @@ done
 [[ -n ${system-} && -n ${out-} ]] || usage
 
 # Build the CLI for the given system and write it to <out>.
-cli=$(nix build -L --no-link --print-out-paths .#base.contrast.cli-release)
+cli=$(nix build -L --no-link --print-out-paths ".#legacyPackages.${system}.base.contrast.cli-release")
 mkdir -p "$out"
 install -m 0755 "$cli/bin/contrast" "$out/contrast-$system"
 
 # Build the corresponding SBOM for the given system and write it to <out>.
-sbom=$(finalize-sbom cli --artifact "$out/contrast-$system")
+sbom=$(finalize-sbom cli --system "$system" --artifact "$out/contrast-$system")
 name=$(jq -r '.metadata.component.name' <<<"$sbom")
 if [[ $name != "contrast-cli-$system" ]]; then
   echo "SBOM identifies itself as '$name', expected 'contrast-cli-$system'" >&2
