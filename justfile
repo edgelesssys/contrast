@@ -673,7 +673,7 @@ push-release-images set=default_set:
     version="v$(cat version.txt)"
     sed -i "s/@/:$version@/" ./{{ workspace_dir }}/just.containerlookup
 
-# Push release images, build release artifacts for the host platform and upload them to the contrast-public S3 bucket.
+# Push release images, build release artifacts for the host platform and x86_64-linux and upload them to the contrast-public S3 bucket.
 # version is the release version without v prefix written to version.txt, e.g. 1.2.3.
 release-artifacts version s3-bucket-path="":
     #!/usr/bin/env bash
@@ -700,9 +700,16 @@ release-artifacts version s3-bucket-path="":
     nix run .#base.scripts.build-release-artifacts -- \
         --image-replacements ./{{ workspace_dir }}/just.containerlookup \
         --out ./{{ workspace_dir }}/artifacts
-    nix run .#base.scripts.build-release-cli -- \
-        --system "$(nix eval --raw --impure --expr builtins.currentSystem)" \
-        --out ./{{ workspace_dir }}/artifacts
+    # Always build the Linux CLI, also on macOS.
+    systems=("$(nix eval --raw --impure --expr builtins.currentSystem)")
+    if [[ ${systems[0]} != x86_64-linux ]]; then
+        systems+=(x86_64-linux)
+    fi
+    for system in "${systems[@]}"; do
+        nix run .#base.scripts.build-release-cli -- \
+            --system "$system" \
+            --out ./{{ workspace_dir }}/artifacts
+    done
     s3_path="{{ s3-bucket-path }}"
     s3_path="${s3_path:-just-artifacts/$(date +%Y-%m-%d_%H-%M-%S)}"
     aws s3 cp --recursive ./{{ workspace_dir }}/artifacts "s3://contrast-public/$s3_path"
