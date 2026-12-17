@@ -11,6 +11,7 @@ import (
 	"github.com/distribution/reference"
 	"github.com/edgelesssys/contrast/internal/kuberesource"
 	applycorev1 "k8s.io/client-go/applyconfigurations/core/v1"
+	"k8s.io/utils/ptr"
 )
 
 // ImageRefValid verifies that all image references contain valid tag and digest.
@@ -32,7 +33,7 @@ func (v *ImageRefValid) Verify(toVerify any) error {
 
 		for _, container := range spec.Containers {
 			if container.Image == nil || *container.Image == "" {
-				findings = errors.Join(findings, fmt.Errorf("the container '%s' failed verification. It has no image specified", *container.Name))
+				findings = errors.Join(findings, fmt.Errorf("the container '%s' failed verification. It has no image specified", ptr.Deref(container.Name, "")))
 				continue
 			}
 			if v.ExcludeContrastImages && strings.HasPrefix(*container.Image, "ghcr.io/edgelesssys/contrast") {

@@ -18,9 +18,13 @@ func NoSharedFSMount(spec *applycorev1.PodSpecApplyConfiguration) error {
 	var findings error
 	for _, container := range spec.Containers {
 		for _, mount := range container.VolumeMounts {
+			if mount.Name == nil {
+				findings = errors.Join(findings, errors.New("volumeMount without a name"))
+				continue
+			}
 			volumeReferenced := false
 			for _, volume := range spec.Volumes {
-				if *mount.Name != *volume.Name {
+				if volume.Name == nil || *mount.Name != *volume.Name {
 					continue
 				}
 				volumeReferenced = true
