@@ -9,6 +9,8 @@ import (
 	"math"
 	"testing"
 
+	"github.com/edgelesssys/go-tdx-guest/testing/testdata"
+	"github.com/edgelesssys/go-tdx-guest/verify"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -64,18 +66,20 @@ func TestToTDXGuest(t *testing.T) {
 	collateral, err := resp.ToTDXGuest()
 	require.NoError(err)
 
-	assert.NotNil(collateral.PckCrlIssuerIntermediateCertificate)
-	assert.NotNil(collateral.PckCrlIssuerRootCertificate)
-	assert.NotNil(collateral.PckCrl)
-	assert.NotNil(collateral.TcbInfoIssuerIntermediateCertificate)
-	assert.NotNil(collateral.TcbInfoIssuerRootCertificate)
-	assert.NotZero(collateral.TdxTcbInfo)
-	assert.NotNil(collateral.TcbInfoBody)
-	assert.NotNil(collateral.QeIdentityIssuerIntermediateCertificate)
-	assert.NotNil(collateral.QeIdentityIssuerRootCertificate)
-	assert.NotZero(collateral.QeIdentity)
-	assert.NotNil(collateral.EnclaveIdentityBody)
-	assert.NotNil(collateral.RootCaCrl)
+	assert.NotEmpty(collateral.TcbInfo)
+	assert.NotEmpty(collateral.TcbInfoIssuerChain)
+	assert.NotEmpty(collateral.QeIdentity)
+	assert.NotEmpty(collateral.QeIdentityIssuerChain)
+	assert.NotEmpty(collateral.PckCrl)
+	assert.NotEmpty(collateral.PckCrlIssuerChain)
+	assert.NotEmpty(collateral.RootCaCrl)
+
+	// go-tdx-guest must be able to parse the collateral. The sample quote does not belong to the
+	// collateral, and the collateral has expired, so verification fails, but only after parsing.
+	err = verify.RawTdxQuote(testdata.RawQuote, &verify.Options{CheckRevocations: true, Collateral: collateral})
+	require.Error(err)
+	assert.NotContains(err.Error(), "could not parse collaterals")
+	assert.Contains(err.Error(), "could not verify collaterals")
 }
 
 func TestResponseUnmarshalling_Malformed(t *testing.T) {
