@@ -17,13 +17,16 @@ import (
 	"os/signal"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"syscall"
 	"time"
 
+	"github.com/edgelesssys/contrast/initdata-processor/pci"
 	"github.com/edgelesssys/contrast/initdata-processor/policy"
 	"github.com/edgelesssys/contrast/initdata-processor/validator"
 	"github.com/edgelesssys/contrast/internal/attestation/insecure"
+	"github.com/edgelesssys/contrast/internal/constants"
 	"github.com/edgelesssys/contrast/internal/initdata"
 )
 
@@ -66,7 +69,28 @@ func main() {
 		failf("handling initdata: %v", err)
 		return
 	}
+	parsedInitdata, err := doc.Parse()
+	if err != nil {
+		failf("parsing initdata: %v", err)
+		return
+	}
 	log.Printf("Processed initdata from %q ", device)
+
+	// Verify PCI device count.
+	var expectedGPUs uint
+	if strCount, ok := parsedInitdata.Data[constants.GPUCountInitdataKey]; ok {
+		c, err := strconv.ParseUint(strCount, 10, 32)
+		if err != nil {
+			failf("parsing initdata.Data[%q]=%q as integer: %v", constants.GPUCountInitdataKey, strCount, err)
+			return
+		}
+		expectedGPUs = uint(c)
+	}
+	if err := pci.VerifyGPUCount(os.DirFS("/sys/bus/pci/devices"), expectedGPUs); err != nil {
+		failf("verifying GPU count: %v", err)
+		return
+	}
+	log.Printf("Verified GPU count (expected %d)", expectedGPUs)
 
 	// Handle imagepuller auth config.
 	if err := os.MkdirAll(insecureConfigPath, 0o755); err != nil {
