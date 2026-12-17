@@ -17,7 +17,7 @@ import (
 	applymetav1 "k8s.io/client-go/applyconfigurations/meta/v1"
 )
 
-func manipulateInitdata(fileMap map[string][]*unstructured.Unstructured, manipulators ...func(*initdata.Initdata) error) error {
+func manipulateInitdata(fileMap map[string][]*unstructured.Unstructured, manipulators ...func(*applycorev1.PodSpecApplyConfiguration, *initdata.Initdata) error) error {
 	return mapContrastWorkloads(fileMap, func(res any, path string, _ int) (resource any, retErr error) {
 		return kuberesource.MapPodSpecWithMeta(res, func(meta *applymetav1.ObjectMetaApplyConfiguration, spec *applycorev1.PodSpecApplyConfiguration) (*applymetav1.ObjectMetaApplyConfiguration, *applycorev1.PodSpecApplyConfiguration) {
 			if meta == nil {
@@ -40,7 +40,7 @@ func manipulateInitdata(fileMap map[string][]*unstructured.Unstructured, manipul
 				return fail(fmt.Errorf("parsing initdata in %s: %w", path, err))
 			}
 			for _, manipulator := range manipulators {
-				if err := manipulator(id); err != nil {
+				if err := manipulator(spec, id); err != nil {
 					return fail(fmt.Errorf("manipulating initdata in %s: %w", path, err))
 				}
 			}

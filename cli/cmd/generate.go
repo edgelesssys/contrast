@@ -240,10 +240,12 @@ func runGenerate(cmd *cobra.Command, args []string) error {
 	}
 	fmt.Fprintln(cmd.OutOrStdout(), "✔️ Generated workload policy annotations")
 
-	var initdataManipulators []func(id *initdata.Initdata) error
+	initdataManipulators := []func(*applycorev1.PodSpecApplyConfiguration, *initdata.Initdata) error{
+		addGPUCount,
+	}
 	if flags.insecureEnableDebugShell {
 		fmt.Fprintln(cmd.OutOrStdout(), "⚠️ Insecure debug shell access enabled!")
-		initdataManipulators = append(initdataManipulators, func(id *initdata.Initdata) error {
+		initdataManipulators = append(initdataManipulators, func(_ *applycorev1.PodSpecApplyConfiguration, id *initdata.Initdata) error {
 			id.Data["contrast.insecure-debug"] = "true"
 			id.Data["agent.toml"] = "log_level = \"debug\"\ndebug_console = true\ndebug_console_vport = 1026"
 			return nil
@@ -1233,4 +1235,50 @@ func createFileWithDefault(path string, perm fs.FileMode, dflt func() ([]byte, e
 	}
 	_, err = file.Write(content)
 	return err
+}
+
+func addGPUCount(podSpec *applycorev1.PodSpecApplyConfiguration, data *initdata.Initdata) error {
+	var mainGPUs int64
+	var initGPUs int64
+	for _, c := range podSpec.InitContainers {
+		if c.Resources == nil || c.Resources.Limits == nil {
+			continue
+		}
+		for name, quantity := range *c.Resources.Limits {
+			if !strings.HasPrefix(name.String(), "nvidia.com/") {
+				continue
+			}
+			n, ok := quantity.AsInt64()
+			if !ok {
+				return fmt.Errorf("container %s: can't parse extended resource quantity %q as integer", *c.Name, quantity.String())
+			}
+			if c.RestartPolicy != nil && *c.RestartPolicy == corev1.ContainerRestartPolicyAlways {
+				mainGPUs += n
+			} else {
+				initGPUs = max(initGPUs, n)
+			}
+		}
+	}
+	for _, c := range podSpec.Containers {
+		if c.Resources == nil || c.Resources.Limits == nil {
+			continue
+		}
+		for name, quantity := range *c.Resources.Limits {
+			if !strings.HasPrefix(name.String(), "nvidia.com/") {
+				continue
+			}
+			n, ok := quantity.AsInt64()
+			if !ok {
+				return fmt.Errorf("container %s: can't parse extended resource quantity %q as integer", *c.Name, quantity.String())
+			}
+			mainGPUs += n
+		}
+	}
+
+	gpuCount := max(initGPUs, mainGPUs)
+	if data.Data == nil {
+		data.Data = make(map[string]string, 0)
+	}
+	data.Data[constants.GPUCountInitdataKey] = fmt.Sprint(gpuCount)
+	return nil
 }
