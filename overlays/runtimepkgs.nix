@@ -49,6 +49,7 @@ else
               runtime-rs
               calculateSnpLaunchDigest
               calculateTdxLaunchDigests
+              qemuACPIBlobs
               ;
           }
         );
@@ -71,7 +72,7 @@ else
           debugshell
           service-mesh
           k8s-log-collector
-          boot-image
+          smoke-test
           boot-microvm
           qemu-cc
           pause-bundle
