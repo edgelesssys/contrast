@@ -15,6 +15,7 @@ import (
 
 	applycorev1 "k8s.io/client-go/applyconfigurations/core/v1"
 	applymetav1 "k8s.io/client-go/applyconfigurations/meta/v1"
+	"k8s.io/utils/ptr"
 )
 
 // VersionsMatch verifies that the cli version matches the version of the used resources.
@@ -44,7 +45,7 @@ func (v *VersionsMatch) Verify(toVerify any) error {
 			podRole = meta.Labels[kuberesource.ContrastRoleLabelKey]
 		}
 		for _, container := range spec.Containers {
-			if !needsImageVersionCheck(*container.Name, podRole) {
+			if !needsImageVersionCheck(ptr.Deref(container.Name, ""), podRole) {
 				continue
 			}
 			if container.Image == nil || *container.Image == "" {
@@ -64,7 +65,7 @@ func (v *VersionsMatch) Verify(toVerify any) error {
 
 			if tagged.Tag() != v.Version {
 				findings = errors.Join(findings, fmt.Errorf("version mismatch: you are attempting to use Contrast version %q with a %q resource of version %q",
-					v.Version, *container.Name, tagged.Tag()))
+					v.Version, ptr.Deref(container.Name, ""), tagged.Tag()))
 			}
 		}
 		return meta, spec
