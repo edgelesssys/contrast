@@ -5,17 +5,23 @@
 set -euo pipefail
 
 usage() {
-  echo "usage: finalize-sbom <full|cli|runtimeConfidential|runtimeNonConfidential> [output-file] [--artifact <released-file>]" >&2
+  echo "usage: finalize-sbom <full|cli|runtimeConfidential|runtimeNonConfidential> [output-file] [--artifact <released-file>] [--system <system>]" >&2
   exit 2
 }
 
 artifact=""
+system=""
 positional=()
 while [[ $# -gt 0 ]]; do
   case "$1" in
   --artifact)
     [[ $# -ge 2 ]] || usage
     artifact="$2"
+    shift 2
+    ;;
+  --system)
+    [[ $# -ge 2 ]] || usage
+    system="$2"
     shift 2
     ;;
   *)
@@ -42,7 +48,11 @@ runtimeNonConfidential) attr="sbom.runtimeNonConfidential" ;;
   ;;
 esac
 
-sbom=$(nix build --no-link --print-out-paths ".#base.${attr}")
+pkgs=".#base"
+if [[ -n $system ]]; then
+  pkgs=".#legacyPackages.${system}.base"
+fi
+sbom=$(nix build --no-link --print-out-paths "${pkgs}.${attr}")
 
 id=$(jq -r '.metadata.component.name' "$sbom")
 version=$(jq -r '.metadata.component.version' "$sbom")

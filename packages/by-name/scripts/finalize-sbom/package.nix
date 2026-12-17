@@ -8,7 +8,7 @@
   coreutils,
 }:
 
-# Usage: finalize-sbom <full|cli|runtimeConfidential|runtimeNonConfidential> [output-file]
+# Usage: finalize-sbom <full|cli|runtimeConfidential|runtimeNonConfidential> [output-file] [--artifact <released-file>] [--system <system>]
 writeShellApplication {
   name = "finalize-sbom";
 
