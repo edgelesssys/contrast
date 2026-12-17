@@ -240,10 +240,12 @@ func runGenerate(cmd *cobra.Command, args []string) error {
 	}
 	fmt.Fprintln(cmd.OutOrStdout(), "✔️ Generated workload policy annotations")
 
-	var initdataManipulators []func(id *initdata.Initdata) error
+	initdataManipulators := []func(*applycorev1.PodSpecApplyConfiguration, *initdata.Initdata) error{
+		addGPUCount,
+	}
 	if flags.insecureEnableDebugShell {
 		fmt.Fprintln(cmd.OutOrStdout(), "⚠️ Insecure debug shell access enabled!")
-		initdataManipulators = append(initdataManipulators, func(id *initdata.Initdata) error {
+		initdataManipulators = append(initdataManipulators, func(_ *applycorev1.PodSpecApplyConfiguration, id *initdata.Initdata) error {
 			id.Data["contrast.insecure-debug"] = "true"
 			id.Data["agent.toml"] = "log_level = \"debug\"\ndebug_console = true\ndebug_console_vport = 1026"
 			return nil
@@ -1233,4 +1235,16 @@ func createFileWithDefault(path string, perm fs.FileMode, dflt func() ([]byte, e
 	}
 	_, err = file.Write(content)
 	return err
+}
+
+func addGPUCount(podSpec *applycorev1.PodSpecApplyConfiguration, data *initdata.Initdata) error {
+	gpuCount, err := kuberesource.PodGPUCount(podSpec)
+	if err != nil {
+		return fmt.Errorf("counting GPUs: %w", err)
+	}
+	if data.Data == nil {
+		data.Data = make(map[string]string, 0)
+	}
+	data.Data[constants.GPUCountInitdataKey] = fmt.Sprint(gpuCount)
+	return nil
 }
