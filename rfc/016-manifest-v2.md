@@ -65,16 +65,16 @@ There's also no way to restrict combinations of policies/software and hardware.
 
 ## Requirements
 
-<!-- TODO(burgerdev): replace identity -->
+### Expressiveness
 
-1. The manifest clearly separates workload evidence, identity, and authorization.
-1. The manifest allows assigning identity based on software measurement values and, optionally, software configuration values.
+1. The manifest clearly separates workload evidence and authorization.
+1. The manifest allows authorization based on software measurement values and, optionally, software configuration values.
+1. A workload can obtain zero or more authorizations, depending on its evidence.
 1. The manifest does not require repetitive listing of config-software-hardware reference value combinations.
-1. JSON serialization of the manifest must be reproducible in Go.
-1. There should be a canonical representation of the manifest, and digests should be based on that.
-1. A workload can assume zero or more identities, depending on its evidence.
 1. The manifest can restrict certain workloads to certain hardware.
-1. The design should accommodate cryptographic algorithm agility for keys referenced in the manifest.
+
+### Compatibility
+
 1. Backwards compatibility (later versions of v2):
    1. It must be possible to add new kinds of hardware or software reference values (e.g. TPM, DICE, AMD Palermo) without breaking existing parsers.
    1. Newly added fields may not reduce security for validators that don't understand them.
@@ -84,6 +84,12 @@ There's also no way to restrict combinations of policies/software and hardware.
    1. There should be a migration path for v1 manifest users to achieve the CVM support v2 is designed for.
       The integration for this in v1 doesn't have to be pretty.
       Analoguous to the new backwards compatibility, it's sufficient that clients ignore fields they don't understand.
+
+### Other
+
+1. JSON serialization of the manifest must be reproducible in Go.
+1. There should be a canonical representation of the manifest, and digests should be based on that.
+1. The design should accommodate cryptographic algorithm agility for keys referenced in the manifest.
 
 ## Proposal
 
@@ -95,11 +101,11 @@ This gives rise to the following manifest layout:
 
 ```go
 type ManifestV2 struct {
-	Version        int
-	Grants         map[string]Grant
-	Evidence       map[string]Evidence
-	Bindings       []Binding
-	Authorisations Authorisations
+  Version        int
+  Grants         map[string]Grant
+  Evidence       map[string]Evidence
+  Bindings       []Binding
+  Authorisations Authorisations
 }
 ```
 
@@ -121,14 +127,14 @@ More fields can be added as needed, provided that they aren't restrictions.
 
 ```go
 type Grant struct {
-	// SANs are added to the mesh certificate.
-	SANs []string
-	// WorkloadSecretIDs is the set of all secrets this grants access to.
-	// It's for use with the transfer API and not compatible with the current initializer-provided secrets.
-	WorkloadSecretIDs []string
-	// Roles is a set of roles this grant allows to assume (e.g. Coordinator).
-	// If a Role is not understood by the Coordinator, it MUST ignore it.
-	Roles []string
+  // SANs are added to the mesh certificate.
+  SANs []string
+  // WorkloadSecretIDs is the set of all secrets this grants access to.
+  // It's for use with the transfer API and not compatible with the current initializer-provided secrets.
+  WorkloadSecretIDs []string
+  // Roles is a set of roles this grant allows to assume (e.g. Coordinator).
+  // If a Role is not understood by the Coordinator, it MUST ignore it.
+  Roles []string
 }
 ```
 
@@ -148,11 +154,11 @@ How validators are constructed and used is described in more detail in the [sema
 
 ```go
 type Evidence struct {
-	// Profile is a name (and registry key) for a particular attestation variant.
-	Profile string
+  // Profile is a name (and registry key) for a particular attestation variant.
+  Profile string
 
-	// Validator validates its input, possibly using sub-validators.
-	Validator json.RawMessage
+  // Validator validates its input, possibly using sub-validators.
+  Validator json.RawMessage
 }
 ```
 
@@ -164,10 +170,10 @@ Alternative ways of obtaining a grant are defined by additional binding objects.
 
 ```go
 type Binding struct {
-	// Grant is the name of the grant bound to.
-	Grant string
-	// RequiredEvidence is a list of evidence required to be eligible for this grant.
-	RequiredEvidence []string
+  // Grant is the name of the grant bound to.
+  Grant string
+  // RequiredEvidence is a list of evidence required to be eligible for this grant.
+  RequiredEvidence []string
 }
 ```
 
@@ -183,13 +189,13 @@ The metadata allows the coordinator to accept signatures from and encrypt secret
 
 ```go
 type Authorisations struct {
-	// WorkloadOwnerKeys are JWKs of use:sig and used to sign manifest transitions.
-	WorkloadOwnerKeys []JWK
-	// SeedshareOwnerKeys are JWKS of use:enc, from the HPKE family, and used to encrypt the secret seed for backups.
-	SeedshareOwnerKeys []JWK
+  // WorkloadOwnerKeys are JWKs of use:sig and used to sign manifest transitions.
+  WorkloadOwnerKeys []JWK
+  // SeedshareOwnerKeys are JWKS of use:enc, from the HPKE family, and used to encrypt the secret seed for backups.
+  SeedshareOwnerKeys []JWK
 }
 type JWK struct {
-	Kty string // Key type (AKP for generic public/private pair)
+  Kty string // Key type (AKP for generic public/private pair)
   Use string // sign or encrypt
   Public string // For kty:AKP
 }
@@ -197,23 +203,130 @@ type JWK struct {
 
 [JSON Web Keys (JWK)]: https://www.rfc-editor.org/info/rfc7517
 
----
-
-**Content below is not ready yet.**
-
 ### Semantics
 
-- How validators are constructed and how their input works.
-- Canonical encoding with `jsontext.Value.Canonicalize`.
+This section discusses the semantic changes of the new manifest format - that is, its interpretation by the various components.
 
 #### CLI
 
-- generate inserts all known Contrast software measurements and placeholders for hardware measurements.
-- generate flag to output old manifest
+The CLI is still the lead author of the manifest.
+In the first version, it internally stays close to the structures of manifest version 1.
+Just before writing the manifest to disk, it converts policies and reference values to the new schema.
+It can directly use the [migration](#migration-from-v1) strategy for that.
+The v2 equivalents of reference values are discussed there, too.
+
+The CLI keeps injecting placeholders for hardware reference values.
+As soon as a config file format is defined, the config should get an entry for a list of hardware reference values.
+These will be combined with all software reference values (of the same CPU family).
+Adding special purpose hardware reference values is left for post-processing by the user.
+
+The CLI also gets a flag `--manifest-version=(v1|v2)`, and v1 stays supported for a limited amount of time.
+This allows creating backwards compatible manifests from current CLIs in a reproducible way.
+
+#### Coordinator
+
+Analoguously, the Coordinator will accept both manifest versions for a limited amount of time.
+The version it was `set` with is the canonical one, which is also returned from `verify`.
+Internally, however, the Coordinator translates v1 to v2 and constructs validators according to the new scheme.
 
 #### Validators
 
+Validators are constructed from `Evidence` entries by passing their profile and the raw JSON value to the registry.
+The registry holds builder definitions registered during program startup, which can create `Validator` instances and request sub-validators from the same registry.
+The exact shape is left out of this RFC for clarity.
+
+The primary responsibility of validators is to convert unverified evidence of upper layers into verified claims.
+In this model, a nested validator may consider a verified claim of a parent as unverified evidence that itself validates.
+That way, validation can start from a `raw` claim that corresponds to unverified evidence sent from the peer.
+
+```go
+type Claim struct {
+  Type  string
+  Value any
+}
+```
+
+The verified claims are then collected into a claim set.
+Claim sets can be queried and extended, but are otherwise opaque to the validator.
+Validators create new claim sets for sub-validators with `Sub`, or define their own implementation and collect the childrens claims manually.
+
+```go
+type ClaimSet interface {
+  // Find claims by type.
+  Find(string)   []Claim
+  // Extend a claim set with more claims.
+  With(...Claim) Claims
+  // Create a claim set for a named sub-validator.
+  Sub(string)    Claims
+}
+```
+
+Validators receive a claim set and produce a validation result, alongside an extended claimset with their verified output.
+The validation result is a proper struct such that the caller can differentiate between validators that are just unmet and operational failures.
+Some validators may require some sort of challenge that needs to be reflected in the evidence.
+For example, the `aTLS` nonce or the constructed report data of HTTP API methods, but also an SNP report nonce for combined vTPM/SNP attestation.
+The outermost layer always passes a challenge, primarily intended for outer SNP and TDX validators.
+
+```go
+type Validator interface {
+  Validate(context.Context, Claims, ...Challenge) (Result, Claims, error)
+}
+
+type Result {
+  Status int
+  Reason string
+}
+```
+
+#### Canonicalization
+
+In the current manifest version, the manifest digest is computed from the JSON bytes as sent by the CLI and received by the Coordinator.
+This is inconvenient for a couple of reasons:
+
+1. We are often re-parsing the same manifest in different places.
+2. We can't choose a different representation of a manifest (pretty-printed, `json5`, `YAML`) without changing the digest.
+3. The Coordinator might deal with a manifest that it does not fully understand.
+   <!-- TODO(burgerdev): is this maybe a feature, for migration to a future Coordinator? -->
+
+Instead, we'd like to be able to construct a canonical version from the in-memory struct as well as from other formats that are convertible to JSON.
+The `json/v2` package and its `jsontext` companion provide exactly this feature:
+the [`jsontext.Value.Canonicalize`] method converts any JSON to its canonical representation, using the standardized [JSON Canonicalization Scheme].
+This means that pretty-printed manifests can be passed around and hashed to the correct digest even without access to a Contrast CLI.
+
+[`jsontext.Value.Canonicalize`]: https://pkg.go.dev/encoding/json/jsontext#Value.Canonicalize
+[JSON Canonicalization Scheme]: https://www.rfc-editor.org/rfc/rfc8785.html
+
 ### Migration from v1
+
+One of the primary motivations for the new manifest is to allow joining workloads to Contrast that are not Kata pods.
+This should be possible without updating CLI or SDK, provided that the Coordinator still matches the existing reference values.
+
+With the manifest version handling outlined above ([CLI](#cli), [Coordinator](#coordinator)), users can decide when to upgrade their manifest version and accommodate lagging clients.
+But, since the old manifest can't model CVMs without assigned `HOSTDATA`, plain CVMs are still not supported.
+This is why we make another change to the old manifest format to accommodate the transition.
+
+```go
+type Manifest struct {
+  Policies map[HexString]PolicyEntry
+  ReferenceValues ReferenceValues
+  WorkloadOwnerPubKeys []HexString
+  SeedshareOwnerPubKeys []HexString
+  MinimumAPIVersion string
+
+  // NEW:
+
+  NoPolicy []struct {
+    ReferenceValues
+    PolicyEntry
+  }
+}
+```
+
+Workloads matching the `NoPolicy` reference values get mesh certificates without `HOSTDATA` checks.
+
+---
+
+Below sections are not quite ready yet.
 
 ### Security considerations
 
@@ -224,6 +337,7 @@ type JWK struct {
 
 - Kubernetes evaluates RBAC rules on the fly, too.
 - DoS potential is unchanged
+- Quick win: memoize evaluations.
 - Future improvement: turn bindings into a decision tree.
 
 ## Appendix
@@ -234,6 +348,18 @@ See [`assets/016.go`](assets/016.go) and [`assets/016.json`](assets/016.json).
 
 ### Alternatives considered
 
+#### No manifest v2
+
+Just use the transition format and keep adding more fields for new use cases.
+
 #### CoRIM
 
-#### Initializer could ask for groups
+The design is based on list of triples that converge to a fixpoint.
+The triples convert evidence into claims, and claims into more claims (if I read it correctly).
+The claims still need to be interpreted, so we'd still need a way to express groupings.
+Mapping the triples to `go-*-guest` input seems hard.
+
+#### Initializer could ask for grants
+
+That would require every initializer to understand what grants it _could_ get.
+If policy changes and a grant is removed, the initializer would need to be reconfigured.
