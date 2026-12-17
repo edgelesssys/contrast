@@ -82,7 +82,7 @@ buildGoModule (_finalAttrs: {
     };
 
   proxyVendor = true;
-  vendorHash = "sha256-BLAGMqP+mLhrRwkbdM4j5qV6nc11czaYEGSOwbI+/JY=";
+  vendorHash = "sha256-ZD4i+NNsRk7n/OKPLZYGQ3F4q8WH0G9nLFtDzJFeFLg=";
 
   modRoot = "policy-test";
 

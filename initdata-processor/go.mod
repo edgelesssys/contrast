@@ -7,7 +7,7 @@ replace github.com/edgelesssys/contrast => ../
 require (
 	github.com/edgelesssys/contrast v0.0.0-00010101000000-000000000000
 	github.com/edgelesssys/go-sev-guest v0.0.0-20261201142837-c6024eaba18e
-	github.com/edgelesssys/go-tdx-guest v0.0.0-20261027073737-15e4e62a1ff7
+	github.com/edgelesssys/go-tdx-guest v0.0.0-20261221115727-d30a588a5657
 	github.com/stretchr/testify v1.12.1
 	golang.org/x/sys v0.50.0
 	google.golang.org/protobuf v1.36.12
