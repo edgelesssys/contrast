@@ -16,7 +16,7 @@ require (
 require (
 	filippo.io/nistec v0.0.4 // indirect
 	github.com/edgelesssys/go-sev-guest v0.0.0-20261201142837-c6024eaba18e // indirect
-	github.com/edgelesssys/go-tdx-guest v0.0.0-20261027073737-15e4e62a1ff7 // indirect
+	github.com/edgelesssys/go-tdx-guest v0.0.0-20261217142356-873769936892 // indirect
 	github.com/evanphx/json-patch/v5 v5.9.11 // indirect
 	github.com/google/logger v1.1.2 // indirect
 	github.com/google/uuid v1.6.0 // indirect
