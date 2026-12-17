@@ -11,13 +11,9 @@ package qgs
 
 import (
 	"bytes"
-	"crypto/x509"
 	"encoding/binary"
 	"encoding/hex"
-	"encoding/json"
-	"encoding/pem"
 	"fmt"
-	"slices"
 
 	"github.com/edgelesssys/go-tdx-guest/verify"
 )
@@ -152,8 +148,11 @@ func (r *GetCollateralResponse) unmarshalBinary(data []byte) error {
 	}
 
 	// The following items are serialized C-strings and contain a trailing 0x00 byte.
-	// We remove it to facilitate further processing in Go (JSON and Hex encodings).
+	// We remove it to facilitate further processing in Go (PEM, JSON and Hex encodings).
 	null := []byte{0}
+	r.PCKCRLIssuerChain = bytes.TrimSuffix(r.PCKCRLIssuerChain, null)
+	r.TCBInfoIssuerChain = bytes.TrimSuffix(r.TCBInfoIssuerChain, null)
+	r.QEIdentityIssuerChain = bytes.TrimSuffix(r.QEIdentityIssuerChain, null)
 	r.TCBInfo = bytes.TrimSuffix(r.TCBInfo, null)
 	r.QEIdentity = bytes.TrimSuffix(r.QEIdentity, null)
 	r.PCKCRL = bytes.TrimSuffix(r.PCKCRL, null)
@@ -162,112 +161,34 @@ func (r *GetCollateralResponse) unmarshalBinary(data []byte) error {
 	return nil
 }
 
-// ToTDXGuest converts the QGS collateral response to the Collateral structure used by go-tdx-guest.
-func (r *GetCollateralResponse) ToTDXGuest() (*verify.Collateral, error) {
-	c := &verify.Collateral{}
-
-	pckCRLRoot, pckCRLIntermediate, err := parseCertificateChain(r.PCKCRLIssuerChain)
+// ToTDXGuest converts the QGS collateral response to the RawCollateral structure used by go-tdx-guest.
+//
+// QGS serves the collateral in the same formats as the Intel PCS, except for the CRLs, which are
+// hex-encoded. The issuer chains are in the same order, signing certificate followed by root.
+// The collateral is not trusted, go-tdx-guest parses and verifies it.
+func (r *GetCollateralResponse) ToTDXGuest() (*verify.RawCollateral, error) {
+	pckCRL, err := hexDecode(r.PCKCRL)
 	if err != nil {
-		return nil, fmt.Errorf("parsing PCK CRL issuer chain: %w", err)
+		return nil, fmt.Errorf("decoding PCK CRL: %w", err)
 	}
-	c.PckCrlIssuerRootCertificate = pckCRLRoot
-	c.PckCrlIssuerIntermediateCertificate = pckCRLIntermediate
-
-	pckCRL, err := parseCRL(r.PCKCRL)
+	rootCRL, err := hexDecode(r.RootCACRL)
 	if err != nil {
-		return nil, fmt.Errorf("parsing PCK CRL: %w", err)
+		return nil, fmt.Errorf("decoding root CA CRL: %w", err)
 	}
-	c.PckCrl = pckCRL
-
-	tcbRoot, tcbIntermediate, err := parseCertificateChain(r.TCBInfoIssuerChain)
-	if err != nil {
-		return nil, fmt.Errorf("parsing TCBInfo issuer chain: %w", err)
-	}
-	c.TcbInfoIssuerRootCertificate = tcbRoot
-	c.TcbInfoIssuerIntermediateCertificate = tcbIntermediate
-
-	if err := json.Unmarshal(r.TCBInfo, &c.TdxTcbInfo); err != nil {
-		return nil, fmt.Errorf("parsing TCBInfo: %w", err)
-	}
-
-	var tcbInfo map[string]json.RawMessage
-	if err := json.Unmarshal(r.TCBInfo, &tcbInfo); err != nil {
-		return nil, fmt.Errorf("parsing unstructured TCBInfo: %w", err)
-	}
-	c.TcbInfoBody = tcbInfo["tcbInfo"]
-
-	qeRoot, qeIntermediate, err := parseCertificateChain(r.QEIdentityIssuerChain)
-	if err != nil {
-		return nil, fmt.Errorf("parsing QEIdentity issuer chain: %w", err)
-	}
-	c.QeIdentityIssuerRootCertificate = qeRoot
-	c.QeIdentityIssuerIntermediateCertificate = qeIntermediate
-
-	if err := json.Unmarshal(r.QEIdentity, &c.QeIdentity); err != nil {
-		return nil, fmt.Errorf("parsing QEIdentity: %w", err)
-	}
-
-	var qeIdentity map[string]json.RawMessage
-	if err := json.Unmarshal(r.QEIdentity, &qeIdentity); err != nil {
-		return nil, fmt.Errorf("parsing unstructured QEIdentity: %w", err)
-	}
-	c.EnclaveIdentityBody = qeIdentity["enclaveIdentity"]
-
-	rootCRL, err := parseCRL(r.RootCACRL)
-	if err != nil {
-		return nil, fmt.Errorf("parsing root CA CRL: %w", err)
-	}
-	c.RootCaCrl = rootCRL
-
-	return c, nil
+	return &verify.RawCollateral{
+		TcbInfo:               r.TCBInfo,
+		TcbInfoIssuerChain:    r.TCBInfoIssuerChain,
+		QeIdentity:            r.QEIdentity,
+		QeIdentityIssuerChain: r.QEIdentityIssuerChain,
+		PckCrl:                pckCRL,
+		PckCrlIssuerChain:     r.PCKCRLIssuerChain,
+		RootCaCrl:             rootCRL,
+	}, nil
 }
 
-// parseCertificateChain parses concatenated PEM-encoded certificates as they appear in QGS collateral.
-//
-// This function assumes the following:
-//
-//   - There are exactly two PEM-encoded certificates in the input.
-//   - One of the certificates (i.e. root) signs the other one (i.e. intermediate).
-//
-// This is in line with the go-tdx-guest implementation, but does not make ordering assumptions:
-// https://github.com/edgelesssys/go-tdx-guest/blob/32866d7/verify/verify.go#L305
-func parseCertificateChain(pemChain []byte) (root, intermediate *x509.Certificate, retErr error) {
-	certs := []*x509.Certificate{}
-
-	var block *pem.Block
-	for len(pemChain) > 0 {
-		block, pemChain = pem.Decode(pemChain)
-		if block == nil {
-			break
-		}
-		cert, err := x509.ParseCertificate(block.Bytes)
-		if err != nil {
-			return nil, nil, fmt.Errorf("parsing certificate %d: %w", len(certs), err)
-		}
-		certs = append(certs, cert)
-	}
-	if len(certs) != 2 {
-		return nil, nil, fmt.Errorf("unexpected certificate chain length %d, want 2", len(certs))
-	}
-	// Order root before intermediate.
-	if certs[1].CheckSignatureFrom(certs[0]) != nil {
-		slices.Reverse(certs)
-	}
-
-	return certs[0], certs[1], nil
-}
-
-func parseCRL(hexCRL []byte) (*x509.RevocationList, error) {
-	if len(hexCRL) == 0 {
+func hexDecode(data []byte) ([]byte, error) {
+	if len(data) == 0 {
 		return nil, nil
 	}
-	x, err := hex.DecodeString(string(hexCRL))
-	if err != nil {
-		return nil, fmt.Errorf("hex-decoding CRL: %w", err)
-	}
-	crl, err := x509.ParseRevocationList(x)
-	if err != nil {
-		return nil, fmt.Errorf("parsing CRL: %w", err)
-	}
-	return crl, nil
+	return hex.DecodeString(string(data))
 }

@@ -26,7 +26,7 @@ require (
 	github.com/docker/docker-credential-helpers v0.9.3 // indirect
 	github.com/edgelesssys/contrast/apitypes v0.28.3 // indirect
 	github.com/edgelesssys/go-sev-guest v0.0.0-20261201142837-c6024eaba18e // indirect
-	github.com/edgelesssys/go-tdx-guest v0.0.0-20261027073737-15e4e62a1ff7 // indirect
+	github.com/edgelesssys/go-tdx-guest v0.0.0-20261221115727-d30a588a5657 // indirect
 	github.com/emicklei/go-restful/v3 v3.13.0 // indirect
 	github.com/fxamacker/cbor/v2 v2.9.2 // indirect
 	github.com/go-logr/logr v1.4.4 // indirect
