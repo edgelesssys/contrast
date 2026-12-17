@@ -40,7 +40,7 @@ runs:
       env:
         SET: base
         SYSTEM: aarch64-darwin
-      run: nix run .#${SET}.scripts.build-release-cli -- --system $SYSTEM --out workspace
+      run: nix run ".#${SET}.scripts.build-release-cli" -- --system "$SYSTEM" --out workspace
     - name: Upload artifact
       uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
       with:
