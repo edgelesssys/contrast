@@ -70,4 +70,10 @@ const (
 	// AMD KDS and Intel PCS attestation-collateral fetches through that in-cluster caching
 	// proxy. It is read by the coordinator and the initializer. empty means fetch directly.
 	CollateralProxyEnvVar = "CONTRAST_COLLATERAL_PROXY"
+
+	// MeshCertHTTPEnvVar is the environment variable that makes the initializer request its mesh certificate
+	// through the Coordinator's HTTP API, if the Coordinator offers it, instead of the gRPC API.
+	// The HTTP API delivers neither the workload secret nor the root CA certificate, so it has no effect
+	// if an encrypted device (CRYPTSETUP_DEVICE) is configured.
+	MeshCertHTTPEnvVar = "CONTRAST_MESH_CERT_HTTP"
 )
