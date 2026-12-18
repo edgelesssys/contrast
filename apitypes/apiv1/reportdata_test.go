@@ -276,3 +276,27 @@ func TestConstructSetManifestReportDataRejectsBadInput(t *testing.T) {
 		})
 	}
 }
+
+// TestConstructMeshCertReportDataGolden pins the byte layout of the report data digest of the mesh certificate endpoint.
+//
+// The same warning as for [TestConstructReportDataGolden] applies.
+func TestConstructMeshCertReportDataGolden(t *testing.T) {
+	nonce := make([]byte, NonceSize)
+	for i := range nonce {
+		nonce[i] = byte(i)
+	}
+	csr := []byte("csr")
+
+	got, err := ConstructMeshCertReportData(nonce, csr)
+	assert.NoError(t, err)
+	assert.Equal(t, "fc7bb3b028fb748029ff0189f9bd9d0e783a456f572b53e0613947fbfe0c2be1"+
+		"0000000000000000000000000000000000000000000000000000000000000000", hex.EncodeToString(got[:]))
+
+	wantDigest := sha256.Sum256(bytes.Join([][]byte{sum("contrast mesh cert v1"), nonce, sum("csr")}, nil))
+	assert.Equal(t, wantDigest[:], got[:sha256.Size])
+}
+
+func TestConstructMeshCertReportDataRejectsBadNonce(t *testing.T) {
+	_, err := ConstructMeshCertReportData(make([]byte, NonceSize-1), []byte("csr"))
+	assert.Error(t, err)
+}

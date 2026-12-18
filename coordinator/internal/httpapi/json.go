@@ -11,15 +11,26 @@ import (
 	"net/http"
 )
 
+// checkMethod checks that r is a request with the given method.
+//
+// If it isn't, an error response is written and false is returned, in which case the caller must
+// not process the request any further.
+func checkMethod(w http.ResponseWriter, r *http.Request, method string) bool {
+	if r.Method != method {
+		w.Header().Set("Allow", method)
+		writeJSONError(w, http.StatusMethodNotAllowed, errMethodNotAllowed)
+		return false
+	}
+	return true
+}
+
 // decodeJSONRequest checks that r is a request with the given method and a JSON body of at most
 // maxBodySize bytes, and decodes the body into v.
 //
 // If it isn't, an error response is written and false is returned, in which case the caller must
 // not process the request any further.
 func decodeJSONRequest(w http.ResponseWriter, r *http.Request, method string, maxBodySize int64, v any) bool {
-	if r.Method != method {
-		w.Header().Set("Allow", method)
-		writeJSONError(w, http.StatusMethodNotAllowed, errMethodNotAllowed)
+	if !checkMethod(w, r, method) {
 		return false
 	}
 
