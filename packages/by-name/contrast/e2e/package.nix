@@ -88,6 +88,7 @@ buildGoModule {
     "e2e/multi-runtime-class"
     "e2e/multiple-cpus"
     "e2e/openssl"
+    "e2e/pcihotplug"
     "e2e/peerrecovery"
     "e2e/policy"
     "e2e/proxy"
