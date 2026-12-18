@@ -129,7 +129,7 @@ index 0bba848bf79a2719aa074e14c39afbdfddaaa0c5..e260528d11db99141a8c811af499bd94
      fn test_sysctl() {
          let mut spec = Spec::default();
 diff --git a/src/tools/genpolicy/rules.rego b/src/tools/genpolicy/rules.rego
-index 2eccd1b4b8c4cc3563ebc269fd4f3c3d44c9023f..cacd63c4d83cffe558a4f5e3cac87f441d9cdbfb 100644
+index 0e3507bba6d3bd42bc874e0534ee9d83636d3b23..c0a0ffdb470474f0d6efc0755ee10f0d0e8d6a91 100644
 --- a/src/tools/genpolicy/rules.rego
 +++ b/src/tools/genpolicy/rules.rego
 @@ -145,6 +145,8 @@ allow_create_container_input if {

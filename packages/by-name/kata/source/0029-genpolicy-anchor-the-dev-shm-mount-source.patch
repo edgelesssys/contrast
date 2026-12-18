@@ -54,7 +54,7 @@ index 9f52b19e1547b8c29e8ce2b88540a6b2f8f4a64b..ab7dde9920ae57f38baa6c59416d63c9
                      "rbind"
                  ]
 diff --git a/src/tools/genpolicy/rules.rego b/src/tools/genpolicy/rules.rego
-index cacd63c4d83cffe558a4f5e3cac87f441d9cdbfb..db19e969f79b0b9fbebf80b20537a2db8639c92d 100644
+index c0a0ffdb470474f0d6efc0755ee10f0d0e8d6a91..fb3473faa0a75226d3f529248b3f5d802f61b251 100644
 --- a/src/tools/genpolicy/rules.rego
 +++ b/src/tools/genpolicy/rules.rego
 @@ -1169,7 +1169,7 @@ mount_source_allows(p_mount, i_mount, bundle_id, sandbox_id) if {

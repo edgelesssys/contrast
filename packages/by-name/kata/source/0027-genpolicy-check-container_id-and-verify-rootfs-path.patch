@@ -51,7 +51,7 @@ lacking so far.
 
 Signed-off-by: Markus Rudy <mr@edgeless.systems>
 ---
- src/tools/genpolicy/rules.rego                | 126 ++++++------------
+ src/tools/genpolicy/rules.rego                | 134 ++++++------------
  .../cgroup_mount_extras/testcases.json        |  20 +--
  .../createcontainer/env_vars/pod.yaml         |   5 +
  .../createcontainer/env_vars/testcases.json   |  35 +++--
@@ -61,7 +61,7 @@ Signed-off-by: Markus Rudy <mr@edgeless.systems>
  .../gpu_vfio_cdi/testcases.json               |   2 +-
  .../pinned/testcases.json                     |   2 +-
  .../unpinned/testcases.json                   |   3 +-
- .../testcases.json                            |  47 +++++++
+ .../testcases.json                            |  47 ++++++
  .../image_host_pull/testcases.json            |   1 +
  .../network_namespace/testcases.json          |   1 +
  .../security_context/runas/testcases.json     |   3 +-
@@ -69,11 +69,11 @@ Signed-off-by: Markus Rudy <mr@edgeless.systems>
  .../volumes/config_map/testcases.json         |   1 +
  .../volumes/container_image/testcases.json    |   1 +
  .../createcontainer/volumes/emptydir/pod.yaml |   5 +
- .../volumes/emptydir/testcases.json           |  38 ++++++
- 19 files changed, 193 insertions(+), 131 deletions(-)
+ .../volumes/emptydir/testcases.json           |  38 +++++
+ 19 files changed, 197 insertions(+), 135 deletions(-)
 
 diff --git a/src/tools/genpolicy/rules.rego b/src/tools/genpolicy/rules.rego
-index 28692393000a1fd190b19fd51a62342766b01a63..2eccd1b4b8c4cc3563ebc269fd4f3c3d44c9023f 100644
+index 28692393000a1fd190b19fd51a62342766b01a63..0e3507bba6d3bd42bc874e0534ee9d83636d3b23 100644
 --- a/src/tools/genpolicy/rules.rego
 +++ b/src/tools/genpolicy/rules.rego
 @@ -82,11 +82,6 @@ CreateContainerRequest := {"ops": ops, "allowed": true} if {
@@ -276,6 +276,30 @@ index 28692393000a1fd190b19fd51a62342766b01a63..2eccd1b4b8c4cc3563ebc269fd4f3c3d
      print("allow_var 2: true")
  }
  
+@@ -1694,9 +1644,9 @@ allow_exec(p_container, i_process) if {
+     print("allow_exec: start")
+ 
+     p_oci = p_container.OCI
+-    p_s_name = p_oci.Annotations[S_NAME_KEY]
++    s_name = get_state_val("sandbox_name")
+     s_namespace = get_state_val("namespace")
+-    allow_probe_process(p_oci.Process, i_process, p_s_name, s_namespace)
++    allow_probe_process(p_oci.Process, i_process, s_name, s_namespace)
+ 
+     print("allow_exec: true")
+ }
+@@ -1705,9 +1655,9 @@ allow_interactive_exec(p_container, i_process) if {
+     print("allow_interactive_exec: start")
+ 
+     p_oci = p_container.OCI
+-    p_s_name = p_oci.Annotations[S_NAME_KEY]
++    s_name = get_state_val("sandbox_name")
+     s_namespace = get_state_val("namespace")
+-    allow_interactive_process(p_oci.Process, i_process, p_s_name, s_namespace)
++    allow_interactive_process(p_oci.Process, i_process, s_name, s_namespace)
+ 
+     print("allow_interactive_exec: true")
+ }
 diff --git a/src/tools/genpolicy/tests/policy/testdata/createcontainer/cgroup_mount_extras/testcases.json b/src/tools/genpolicy/tests/policy/testdata/createcontainer/cgroup_mount_extras/testcases.json
 index c75b561f527be77cc0c78a12969a9f36c75e76cb..d27aee554c1197440eec9d23ac3f68ef51e16894 100644
 --- a/src/tools/genpolicy/tests/policy/testdata/createcontainer/cgroup_mount_extras/testcases.json
