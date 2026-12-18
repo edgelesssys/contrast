@@ -18,6 +18,7 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
+	"maps"
 	"net/http"
 	"net/url"
 
@@ -69,31 +70,41 @@ func (c *Client) resolveURL(path string) (string, error) {
 //
 // If the Coordinator responds with a non-OK status, the body is parsed into an [apitypes.APIError].
 func (c *Client) DoJSON(ctx context.Context, method, path string, reqBody any) ([]byte, error) {
+	body, _, err := c.Do(ctx, method, path, nil, reqBody)
+	return body, err
+}
+
+// Do is like [Client.DoJSON], but sends the additional request headers, and also returns the response headers.
+//
+// The response headers are returned alongside an [apitypes.APIError], too, as they can be part of the error,
+// like the challenge of a 401 response.
+func (c *Client) Do(ctx context.Context, method, path string, header http.Header, reqBody any) ([]byte, http.Header, error) {
 	reqURL, err := c.resolveURL(path)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 
 	var bodyReader io.Reader
 	if reqBody != nil {
 		body, err := json.Marshal(reqBody)
 		if err != nil {
-			return nil, fmt.Errorf("creating request body: %w", err)
+			return nil, nil, fmt.Errorf("creating request body: %w", err)
 		}
 		bodyReader = bytes.NewBuffer(body)
 	}
 
 	req, err := http.NewRequestWithContext(ctx, method, reqURL, bodyReader)
 	if err != nil {
-		return nil, fmt.Errorf("constructing HTTP request: %w", err)
+		return nil, nil, fmt.Errorf("constructing HTTP request: %w", err)
 	}
+	maps.Copy(req.Header, header)
 	if reqBody != nil {
 		req.Header.Set("Content-Type", "application/json")
 	}
 
 	httpResp, err := c.HTTPClient.Do(req)
 	if err != nil {
-		return nil, fmt.Errorf("http request failed: %w", err)
+		return nil, nil, fmt.Errorf("http request failed: %w", err)
 	}
 	defer httpResp.Body.Close()
 
@@ -101,7 +112,7 @@ func (c *Client) DoJSON(ctx context.Context, method, path string, reqBody any) (
 		errBody, err := io.ReadAll(httpResp.Body)
 		if err != nil {
 			// The status is known, so report it as an API error, which callers can tell apart by status code.
-			return nil, &apitypes.APIError{StatusCode: httpResp.StatusCode, Err: fmt.Sprintf("%s (reading the error response failed: %v)", httpResp.Status, err)}
+			return nil, httpResp.Header, &apitypes.APIError{StatusCode: httpResp.StatusCode, Err: fmt.Sprintf("%s (reading the error response failed: %v)", httpResp.Status, err)}
 		}
 		apiErr := &apitypes.APIError{Err: httpResp.Status}
 		if err := json.Unmarshal(errBody, apiErr); err != nil {
@@ -111,12 +122,12 @@ func (c *Client) DoJSON(ctx context.Context, method, path string, reqBody any) (
 			apiErr.Err = httpResp.Status
 		}
 		apiErr.StatusCode = httpResp.StatusCode
-		return nil, apiErr
+		return nil, httpResp.Header, apiErr
 	}
 
 	resp, err := io.ReadAll(httpResp.Body)
 	if err != nil {
-		return nil, fmt.Errorf("reading HTTP response body: %w: %w", ErrResponseInterrupted, err)
+		return nil, nil, fmt.Errorf("reading HTTP response body: %w: %w", ErrResponseInterrupted, err)
 	}
-	return resp, nil
+	return resp, httpResp.Header, nil
 }
