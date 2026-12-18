@@ -83,6 +83,28 @@ spec:
           mountPath: /tmp
 `
 
+const podWithHostPathInitContainer = `
+apiVersion: v1
+kind: Pod
+metadata:
+  name: test
+spec:
+  runtimeClassName: contrast-cc
+  volumes:
+    - name: asdf
+      hostPath:
+        path: /
+  initContainers:
+    - name: init
+      image: bash
+      volumeMounts:
+        - name: asdf
+          mountPath: /tmp
+  containers:
+    - name: test
+      image: bash
+`
+
 const podWithVolumeMountNoVolume = `
 apiVersion: v1
 kind: Pod
@@ -199,6 +221,10 @@ func TestVerifyNoSharedFSMount(t *testing.T) {
 		},
 		"yaml with problematic volume": {
 			k8sObjectYAML: podWithHostPath,
+			wantErr:       true,
+		},
+		"yaml with problematic volume in initcontainer": {
+			k8sObjectYAML: podWithHostPathInitContainer,
 			wantErr:       true,
 		},
 		"yaml with volume mount but no volume": {

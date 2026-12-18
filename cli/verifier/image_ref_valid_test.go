@@ -24,6 +24,20 @@ spec:
     - name: test
       image: "%s"
 `
+	initContainerTemplate = `
+apiVersion: v1
+kind: Pod
+metadata:
+  name: test
+spec:
+  runtimeClassName: contrast-cc
+  initContainers:
+    - name: test
+      image: "%s"
+  containers:
+    - name: test
+      image: "bash@sha256:0000000000000000000000000000000000000000000000000000000000000000"
+`
 	statefulSetTemplate = `
 apiVersion: apps/v1
 kind: StatefulSet
@@ -88,8 +102,9 @@ func TestVerifyImageRef(t *testing.T) {
 		},
 	}
 	templates := map[string]string{
-		"pod":         podTemplate,
-		"statefulSet": statefulSetTemplate,
+		"pod":           podTemplate,
+		"statefulSet":   statefulSetTemplate,
+		"initContainer": initContainerTemplate,
 	}
 
 	for tName, template := range templates {
