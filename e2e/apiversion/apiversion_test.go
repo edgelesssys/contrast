@@ -6,6 +6,9 @@
 // test-if: path:coordinator/internal/httpapi
 // test-if: path:coordinator/internal/userapi
 // test-if: path:cli/cmd/set.go
+// test-if: path:coordinator/internal/meshapi
+// test-if: path:coordinator/internal/stateguard
+// test-if: path:initializer
 
 //go:build e2e
 
@@ -17,6 +20,8 @@ import (
 	"encoding/json"
 	"encoding/pem"
 	"flag"
+	"fmt"
+	"net"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -27,6 +32,7 @@ import (
 	"github.com/edgelesssys/contrast/apitypes"
 	apitypesv1 "github.com/edgelesssys/contrast/apitypes/apiv1"
 	"github.com/edgelesssys/contrast/e2e/internal/contrasttest"
+	"github.com/edgelesssys/contrast/internal/constants"
 	"github.com/edgelesssys/contrast/internal/kuberesource"
 	"github.com/edgelesssys/contrast/internal/manifest"
 	"github.com/edgelesssys/contrast/internal/platforms"
@@ -172,6 +178,57 @@ func TestSetManifestV1(t *testing.T) {
 		require.Len(state.Manifests, 2)
 		require.Equal(rootCAPublicKey(t, initialState.RootCA), rootCAPublicKey(t, state.RootCA))
 		require.NotEqual(initialState.MeshCA, state.MeshCA)
+	})
+}
+
+// TestMeshCertV1 ensures a workload whose initializer opts in gets a working mesh certificate over the HTTP API.
+func TestMeshCertV1(t *testing.T) {
+	platform, err := platforms.FromString(contrasttest.Flags.PlatformStr)
+	require.NoError(t, err)
+	runtimeHandler, err := manifest.RuntimeHandler(platform)
+	require.NoError(t, err)
+
+	ct := contrasttest.New(t)
+
+	// The initializer needs the opt-in, which `contrast generate` doesn't offer, so the test injects it instead.
+	var resources []any
+	for _, resource := range kuberesource.PatchRuntimeHandlers(kuberesource.OpenSSL(), runtimeHandler) {
+		initializer := kuberesource.Initializer("coordinator-ready."+ct.Namespace, kuberesource.MemoryProfileFull).
+			WithEnv(kuberesource.NewEnvVar(constants.MeshCertHTTPEnvVar, "1"))
+		if !ct.DoNotUseCollateralProxy {
+			initializer.WithEnv(kuberesource.NewEnvVar(constants.CollateralProxyEnvVar, kuberesource.CollateralProxyDefaultService))
+		}
+		resource, err := kuberesource.AddInitializer(resource, initializer)
+		require.NoError(t, err)
+		resources = append(resources, resource)
+	}
+	resources = append(resources, kuberesource.PatchRuntimeHandlers(kuberesource.CoordinatorBundle(), runtimeHandler)...)
+	resources = kuberesource.AddPortForwarders(resources)
+	ct.Init(t, resources)
+
+	require.True(t, t.Run("generate", func(t *testing.T) {
+		require.NoError(t, ct.RunGenerate(t.Context(), "--skip-initializer"))
+	}), "contrast generate needs to succeed for subsequent tests")
+	require.True(t, t.Run("apply", ct.Apply), "Kubernetes resources need to be applied for subsequent tests")
+	require.True(t, t.Run("set", ct.Set), "contrast set needs to succeed for subsequent tests")
+
+	ctx, cancel := context.WithTimeout(t.Context(), ct.FactorPlatformTimeout(5*time.Minute))
+	t.Cleanup(cancel)
+	require.NoError(t, ct.Kubeclient.WaitForDeployment(ctx, ct.Namespace, "openssl-backend"))
+	require.NoError(t, ct.Kubeclient.WaitForDeployment(ctx, ct.Namespace, "openssl-frontend"))
+
+	t.Run("initializer used HTTP", func(t *testing.T) {
+		// Only the gRPC API delivers the root CA certificate.
+		_, stderr, err := ct.Kubeclient.ExecDeployment(ctx, ct.Namespace, "openssl-frontend", []string{"/bin/sh", "-c", "test -s /contrast/tls-config/mesh-ca.pem && test ! -e /contrast/tls-config/coordinator-root-ca.pem"})
+		require.NoError(t, err, "stderr: %q", stderr)
+	})
+
+	t.Run("peers accept certificates", func(t *testing.T) {
+		// TLS 1.2 verifies the client certificate before the client finishes the handshake, so s_client fails if the backend rejects it.
+		backendConnection := net.JoinHostPort(ct.Kubeclient.FirstPodIP(ctx, t, ct.Namespace, "openssl-backend"), "443")
+		cmd := fmt.Sprintf("openssl s_client -tls1_2 -connect %s -verify_return_error -x509_strict -CAfile /contrast/tls-config/mesh-ca.pem -cert /contrast/tls-config/certChain.pem -key /contrast/tls-config/key.pem </dev/null", backendConnection)
+		stdout, stderr, err := ct.Kubeclient.ExecDeployment(ctx, ct.Namespace, "openssl-frontend", []string{"/bin/sh", "-c", cmd})
+		require.NoError(t, err, "stdout: %q\nstderr: %q", stdout, stderr)
 	})
 }
 
