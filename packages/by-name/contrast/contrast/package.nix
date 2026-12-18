@@ -60,7 +60,7 @@ buildGoModule (finalAttrs: {
     };
 
   proxyVendor = true;
-  vendorHash = "sha256-rW1UUlF1rqNPjE0VU+H5d7w8/gPlpx+9lV3MgG/RGsA=";
+  vendorHash = "sha256-Pl0lAc7/KnLpHINu85GEVxt4XdNie2aCCC1Njxlumxc=";
 
   subPackages = packageOutputs;
 
