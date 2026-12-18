@@ -169,7 +169,9 @@ func TestAttestation(t *testing.T) {
 				patchTDXReferenceValues: func(refVal *manifest.TDXReferenceValues) {
 					refVal.MinTCBEvaluationDataNumber = 9000
 				},
-				wantErr: "404 Not Found",
+				// The quote carries collateral, so the TCB info is not requested from PCS (which would respond
+				// with 404 Not Found), and the provided TCB info is too old.
+				wantErr: "TCB info has an outdated TcbEvaluationDataNumber",
 			},
 		} {
 			t.Run(name, func(t *testing.T) {
@@ -272,18 +274,13 @@ func TestAttestation(t *testing.T) {
 
 		t.Logf("Collateral received: %#v", collateral)
 
-		assert.NotNil(collateral.PckCrlIssuerIntermediateCertificate)
-		assert.NotNil(collateral.PckCrlIssuerRootCertificate)
-		assert.NotNil(collateral.PckCrl)
-		assert.NotNil(collateral.TcbInfoIssuerIntermediateCertificate)
-		assert.NotNil(collateral.TcbInfoIssuerRootCertificate)
-		assert.NotZero(collateral.TdxTcbInfo)
-		assert.NotNil(collateral.TcbInfoBody)
-		assert.NotNil(collateral.QeIdentityIssuerIntermediateCertificate)
-		assert.NotNil(collateral.QeIdentityIssuerRootCertificate)
-		assert.NotZero(collateral.QeIdentity)
-		assert.NotNil(collateral.EnclaveIdentityBody)
-		assert.NotNil(collateral.RootCaCrl)
+		assert.NotEmpty(collateral.TcbInfo)
+		assert.NotEmpty(collateral.TcbInfoIssuerChain)
+		assert.NotEmpty(collateral.QeIdentity)
+		assert.NotEmpty(collateral.QeIdentityIssuerChain)
+		assert.NotEmpty(collateral.PckCrl)
+		assert.NotEmpty(collateral.PckCrlIssuerChain)
+		assert.NotEmpty(collateral.RootCaCrl)
 	})
 
 	// Test that it is okay to have failing validators as long as one validator passes.

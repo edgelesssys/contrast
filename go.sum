@@ -31,8 +31,8 @@ github.com/distribution/reference v0.6.0 h1:0IXCQ5g4/QMHHkarYzh5l+u8T3t73zM5Qvfr
 github.com/distribution/reference v0.6.0/go.mod h1:BbU0aIcezP1/5jX/8MP0YiH4SdvB5Y4f/wlDRiLyi3E=
 github.com/edgelesssys/go-sev-guest v0.0.0-20261201142837-c6024eaba18e h1:Jw1mzCFNqo39Hi4dxAL9XMUJmrs8Ak0PDmlYwxdPjdc=
 github.com/edgelesssys/go-sev-guest v0.0.0-20261201142837-c6024eaba18e/go.mod h1:ojWw3Hyi6/QO3lnrRmlbljp/qpW32ypta3BNwJecWgc=
-github.com/edgelesssys/go-tdx-guest v0.0.0-20261027073737-15e4e62a1ff7 h1:PeF1Rp0+vmPFautFESRff+qTxnL4sqwqjJaLJfsOmxc=
-github.com/edgelesssys/go-tdx-guest v0.0.0-20261027073737-15e4e62a1ff7/go.mod h1:1Az13gGYxdKJ8G650/I4qiYSfAMx+e6BAuyMZmP2mYM=
+github.com/edgelesssys/go-tdx-guest v0.0.0-20261217142356-873769936892 h1:QrzAio2b8TDxCCLl/CCm5uMcWLX8wqj39t/Xwk5Mv5k=
+github.com/edgelesssys/go-tdx-guest v0.0.0-20261217142356-873769936892/go.mod h1:1Az13gGYxdKJ8G650/I4qiYSfAMx+e6BAuyMZmP2mYM=
 github.com/elazarl/goproxy v1.9.3 h1:2sDZhwdSuRWxrJybXY8vUPhLtLBR1rPht4cfnh72qRk=
 github.com/elazarl/goproxy v1.9.3/go.mod h1:THdE5ix2clxX9lZzcICPpZ67d6CdrPZxdOYsNgU5e30=
 github.com/emicklei/go-restful/v3 v3.13.0 h1:C4Bl2xDndpU6nJ4bc1jXd+uTmYPVUwkD6bFY/oTyCes=
