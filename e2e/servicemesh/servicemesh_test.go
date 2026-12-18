@@ -29,6 +29,7 @@ import (
 	"github.com/prometheus/common/model"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	applyappsv1 "k8s.io/client-go/applyconfigurations/apps/v1"
 )
 
 // TestIngressEgress tests that the ingress and egress proxies work as configured.
@@ -41,6 +42,22 @@ func TestIngressEgress(t *testing.T) {
 	require.NoError(t, err)
 
 	resources := kuberesource.Emojivoto(kuberesource.ServiceMeshIngressEgress)
+
+	// Emojivoto's curl is too old for hybrid key exchange. Add another container
+	// with a recent curl from which we can initiate connections to peers, while still
+	// testing the web pod's configuration.
+	const curlContainer = "curl"
+	for _, resource := range resources {
+		if deployment, ok := resource.(*applyappsv1.DeploymentApplyConfiguration); ok && *deployment.Name == "web" {
+			deployment.Spec.Template.Spec.WithContainers(kuberesource.Container().
+				WithName(curlContainer).
+				WithImage("quay.io/curl/curl:8.24.0@sha256:7e4453d5b75226300a567e6b7b865d8c0da503d1550bbf5cd57849d69c8d9d4c").
+				WithCommand("sleep", "inf").
+				// The initializer writes key.pem as root with mode 0400.
+				WithSecurityContext(kuberesource.SecurityContext().WithRunAsUser(0)).
+				WithResources(kuberesource.ResourceRequirements().WithMemoryLimitAndRequest(32)))
+		}
+	}
 
 	coordinator := kuberesource.CoordinatorBundle()
 
@@ -80,12 +97,29 @@ func TestIngressEgress(t *testing.T) {
 		ensureReady(ctx, t, ct)
 	}), "deployments need to be ready for subsequent tests")
 
-	certs := map[string]*x509.CertPool{
-		"coordinator-root.pem": ct.RootCACert(),
-		"mesh-ca.pem":          ct.MeshCACert(),
+	testCases := map[string]struct {
+		pool   *x509.CertPool
+		groups []tls.CurveID
+		want   tls.CurveID
+	}{
+		"coordinator root": {
+			pool:   ct.RootCACert(),
+			groups: nil,
+			want:   tls.X25519MLKEM768,
+		},
+		"prefer hybrid": {
+			pool:   ct.MeshCACert(),
+			groups: []tls.CurveID{tls.CurveP384, tls.X25519MLKEM768},
+			want:   tls.X25519MLKEM768,
+		},
+		"P-384 fallback": {
+			pool:   ct.MeshCACert(),
+			groups: []tls.CurveID{tls.CurveP384},
+			want:   tls.CurveP384,
+		},
 	}
-	for certFile, pool := range certs {
-		t.Run("go dial web with ca "+certFile, func(t *testing.T) {
+	for name, tc := range testCases {
+		t.Run("go dial web/"+name, func(t *testing.T) {
 			require := require.New(t)
 
 			ctx, cancel := context.WithTimeout(t.Context(), ct.FactorPlatformTimeout(1*time.Minute))
@@ -93,7 +127,7 @@ func TestIngressEgress(t *testing.T) {
 			ensureReady(ctx, t, ct)
 
 			require.NoError(ct.Kubeclient.WithForwardedPort(ctx, ct.Namespace, "port-forwarder-web-svc", "443", func(addr string) error {
-				tlsConf := &tls.Config{RootCAs: pool, ServerName: "web"}
+				tlsConf := &tls.Config{RootCAs: tc.pool, ServerName: "web", CurvePreferences: tc.groups}
 				hc := &http.Client{Transport: &http.Transport{TLSClientConfig: tlsConf}}
 				req, err := http.NewRequestWithContext(ctx, http.MethodGet, fmt.Sprintf("https://%s/", addr), http.NoBody)
 				if !assert.NoError(t, err) {
@@ -105,6 +139,7 @@ func TestIngressEgress(t *testing.T) {
 				}
 				resp.Body.Close()
 				assert.Equal(t, http.StatusOK, resp.StatusCode)
+				assert.Equal(t, tc.want, resp.TLS.CurveID)
 				return nil
 			}))
 		})
@@ -131,14 +166,20 @@ func TestIngressEgress(t *testing.T) {
 		// because we're running the commands on a pod with enabled proxy.
 
 		argv := []string{"curl", "-sS", "--cacert", "/contrast/tls-config/mesh-ca.pem", fmt.Sprintf("https://%s/metrics", emojiConnection)}
-		stdout, stderr, err := c.Exec(ctx, ct.Namespace, webPods[0].Name, argv)
+		stdout, stderr, err := c.ExecContainer(ctx, ct.Namespace, webPods[0].Name, curlContainer, argv)
 		require.Error(err, "Expected call without client certificate to fail.\nstdout: %s\nstderr: %q", stdout, stderr)
 
 		ctxForCurl, cancel := context.WithTimeout(ctx, 20*time.Second)
 		t.Cleanup(cancel)
 		argv = append(argv, "--cert", "/contrast/tls-config/certChain.pem", "--key", "/contrast/tls-config/key.pem")
-		stdout, stderr, err = c.ExecRetry(ctxForCurl, ct.Namespace, webPods[0].Name, "web-svc", argv, 5*time.Second)
+		stdout, stderr, err = c.ExecRetry(ctxForCurl, ct.Namespace, webPods[0].Name, curlContainer, argv, 5*time.Second)
 		require.NoError(err, "Expected call with client certificate to succeed.\nstdout: %s\nstderr: %q", stdout, stderr)
+
+		// The P-384 fallback is limited to ingress without client authentication.
+		argv = append(argv, "--curves", "P-384")
+		_, stderr, err = c.ExecContainer(ctx, ct.Namespace, webPods[0].Name, curlContainer, argv)
+		require.Error(err)
+		require.Contains(stderr, "handshake failure")
 	})
 
 	t.Run("admin interface is available", func(t *testing.T) {

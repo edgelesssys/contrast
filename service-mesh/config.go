@@ -348,9 +348,18 @@ func ingressListener(name string, listenPort uint16, requireClientCertificate bo
 	return ingressListener, nil
 }
 
+func meshTLSParameters() *envoyTLSV3.TlsParameters {
+	return &envoyTLSV3.TlsParameters{
+		TlsMinimumProtocolVersion: envoyTLSV3.TlsParameters_TLSv1_3,
+		TlsMaximumProtocolVersion: envoyTLSV3.TlsParameters_TLSv1_3,
+		EcdhCurves:                []string{"X25519MLKEM768"},
+	}
+}
+
 func upstreamTLSTransportSocket() (*envoyCoreV3.TransportSocket, error) {
 	tls := &envoyTLSV3.UpstreamTlsContext{
 		CommonTlsContext: &envoyTLSV3.CommonTlsContext{
+			TlsParams: meshTLSParameters(),
 			TlsCertificates: []*envoyTLSV3.TlsCertificate{
 				{
 					PrivateKey: &envoyCoreV3.DataSource{
@@ -390,8 +399,14 @@ func upstreamTLSTransportSocket() (*envoyCoreV3.TransportSocket, error) {
 }
 
 func downstreamTLSTransportSocket(requireClientCertificate bool) (*envoyCoreV3.TransportSocket, error) {
+	params := meshTLSParameters()
+	if !requireClientCertificate {
+		// Allow external clients without hybrid key exchange to use P-384.
+		params.EcdhCurves = append(params.EcdhCurves, "P-384")
+	}
 	tls := &envoyTLSV3.DownstreamTlsContext{
 		CommonTlsContext: &envoyTLSV3.CommonTlsContext{
+			TlsParams: params,
 			TlsCertificates: []*envoyTLSV3.TlsCertificate{
 				{
 					PrivateKey: &envoyCoreV3.DataSource{
