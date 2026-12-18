@@ -16,11 +16,14 @@ import (
 	"path"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/edgelesssys/contrast/e2e/internal/contrasttest"
+	"github.com/edgelesssys/contrast/internal/constants"
+	"github.com/edgelesssys/contrast/internal/initdata"
 	"github.com/edgelesssys/contrast/internal/kuberesource"
 	"github.com/edgelesssys/contrast/internal/manifest"
 	"github.com/edgelesssys/contrast/internal/platforms"
@@ -102,6 +105,70 @@ func TestGPU(t *testing.T) {
 			testGPUDeployment(t, ct, config)
 		})
 	}
+
+	t.Run("GPU count mismatch is rejected", func(t *testing.T) {
+		testGPUCountMismatch(t, ct, gpuConfigs[0])
+	})
+}
+
+// testGPUCountMismatch replaces an already working GPU deployment with one whose initdata GPU
+// count was changed after generate and expects the initdata-processor to refuse starting the pod
+// sandbox.
+func testGPUCountMismatch(t *testing.T, ct *contrasttest.ContrastTest, config gpuConfig) {
+	require := require.New(t)
+	ctx, cancel := context.WithTimeout(t.Context(), ct.FactorPlatformTimeout(8*time.Minute))
+	defer cancel()
+	name := config.deploymentName()
+	gpuCount := config.quantity
+
+	require.NoError(ct.Kubeclient.ScaleDeployment(ctx, ct.Namespace, name, 0))
+	require.EventuallyWithT(func(c *assert.CollectT) {
+		pods, err := ct.Kubeclient.PodsFromDeployment(ctx, ct.Namespace, name)
+		assert.NoError(c, err)
+		assert.Empty(c, pods, "old pods should be gone")
+	}, ct.FactorPlatformTimeout(2*time.Minute), 2*time.Second)
+
+	dc := ct.Kubeclient.Client.AppsV1().Deployments(ct.Namespace)
+
+	deploy, err := dc.Get(ctx, name, metav1.GetOptions{})
+	require.NoError(err)
+
+	deploy.Spec.Replicas = new(int32(1))
+
+	raw, err := initdata.DecodeKataAnnotation(deploy.Spec.Template.Annotations[kuberesource.InitdataAnnotationKey])
+	require.NoError(err)
+	id, err := raw.Parse()
+	require.NoError(err)
+	require.Equal(strconv.FormatInt(gpuCount, 10), id.Data[constants.GPUCountInitdataKey], "generated initdata has wrong GPU count")
+	require.Positive(gpuCount)
+	id.Data[constants.GPUCountInitdataKey] = strconv.FormatInt(gpuCount-1, 10)
+	raw, err = id.Encode()
+	require.NoError(err)
+	deploy.Spec.Template.Annotations[kuberesource.InitdataAnnotationKey], err = raw.EncodeKataAnnotation()
+	require.NoError(err)
+
+	_, err = dc.Update(ctx, deploy, metav1.UpdateOptions{})
+	require.NoError(err)
+
+	require.EventuallyWithT(func(t *assert.CollectT) {
+		assert := assert.New(t)
+		pods, err := ct.Kubeclient.PodsFromDeployment(ctx, ct.Namespace, name)
+		if !assert.NoError(err) || !assert.NotEmpty(pods) {
+			return
+		}
+		for _, pod := range pods {
+			assert.NotEqual(corev1.PodRunning, pod.Status.Phase, "pod %s must not run with a mismatching GPU count", pod.Name)
+			events, err := ct.Kubeclient.Client.CoreV1().Events(ct.Namespace).List(ctx, metav1.ListOptions{
+				FieldSelector: "involvedObject.name=" + pod.Name,
+			})
+			if !assert.NoError(err) {
+				return
+			}
+			assert.True(slices.ContainsFunc(events.Items, func(e corev1.Event) bool {
+				return e.Reason == "FailedCreatePodSandBox" && strings.Contains(e.Message, "GPUs")
+			}), "expected a FailedCreatePodSandBox event mentioning the GPU count for pod %s", pod.Name)
+		}
+	}, ct.FactorPlatformTimeout(5*time.Minute), 5*time.Second)
 }
 
 func testGPUDeployment(t *testing.T, ct *contrasttest.ContrastTest, config gpuConfig) {
