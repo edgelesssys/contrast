@@ -180,7 +180,7 @@ spec:
     - env:
         - name: COORDINATOR_HOST
           value: coordinator-ready
-      image: "ghcr.io/edgelesssys/contrast/initializer:v1.28.1@sha256:a8d78c48b19722939507e194f19c3da897d51ac52e60ef7093e327c5a0674269"
+      image: "ghcr.io/edgelesssys/contrast/initializer:v1.28.2@sha256:92377ff44bb043aa908006ff0d0b017c6fff895201e338bcf0f0959af9528f6c"
       name: contrast-initializer
       volumeMounts:
         - mountPath: /contrast
