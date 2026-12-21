@@ -439,6 +439,8 @@ jobs:
     name: Prepare post-release PR to release branch
     runs-on: ubuntu-24.04
     needs: [prepare, publish]
+    # Also run for patch releases, where prepare-github-release is skipped.
+    if: always() && needs.publish.result == 'success'
     permissions:
       contents: read
     steps:
