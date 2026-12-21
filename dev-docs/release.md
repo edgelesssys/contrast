@@ -33,6 +33,8 @@ This draft release can be promoted to actual release.
 
 9. Review and merge the auto generated update PR for `main`. It advertises the new version in `contrast-releases.json` and the docs, so merging it earlier means reverting it if the release fails.
 
+10. Review and merge the auto generated update PR for the release branch, which bumps it to the next patch version. The next patch release fails until it's merged.
+
 ## Minor, manually
 
 If you need to include changes merged into `main` since the last nightly, dispatch the nightly yourself and promote it as described [above](#minor):
@@ -89,6 +91,8 @@ A patch release works exactly like a minor one, except that it needs to run off 
 9. Check that the publish job succeeds.
 
 10. Review and merge the auto generated update PR for `main`.
+
+11. Review and merge the auto generated update PR for the release branch, which bumps it to the next patch version. The next patch release fails until it's merged.
 
 ## Concurrent release runs
 
