@@ -125,6 +125,18 @@ jobs:
             echo "\`generate\` ran after the fixes, so this PR also contains the follow-up changes it makes: \`go mod tidy\`, vendor hashes, the \`go\` directive across all modules and \`modernize\` rewrites. A dependency that requires a newer Go moves the \`go\` directive, which can touch far more files than the table above lists."
           } > "${RUNNER_TEMP}/body.md"
           cat "${RUNNER_TEMP}/body.md" >> "$GITHUB_STEP_SUMMARY"
+      - name: Find the latest backport label
+        id: backport
+        if: ${{ steps.existing.outputs.number == '' && contains(fromJSON('["0", "4"]'), steps.fix.outputs.status) }}
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          label=$(gh label list --limit 1000 --json name --jq '.[].name | select(test("^backport release/v[0-9]+\\.[0-9]+$"))' | sort -V | tail -n 1)
+          if [[ -z "${label}" ]]; then
+            echo "::warning::No backport label found, opening the PR without one."
+          fi
+          echo "label=${label}" >> "$GITHUB_OUTPUT"
       - name: Create PR
         if: ${{ steps.existing.outputs.number == '' && contains(fromJSON('["0", "4"]'), steps.fix.outputs.status) }}
         uses: peter-evans/create-pull-request@5f6978faf089d4d20b00c7766989d076bb2fc7f1 # v8.1.1
@@ -134,7 +146,9 @@ jobs:
           commit-message: "deps: fix vulnerabilities reported by govulncheck"
           base: main
           draft: false
-          labels: "dependencies"
+          labels: |
+            dependencies
+            ${{ steps.backport.outputs.label }}
           branch: automated/govulncheck
           delete-branch: true
           committer: edgelessci <edgelessci@users.noreply.github.com>
