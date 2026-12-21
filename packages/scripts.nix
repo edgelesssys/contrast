@@ -64,6 +64,9 @@
       protoc-gen-go-ttrpc
       nix
       nix-update
+      findutils
+      gnugrep
+      gnused
       scripts.go-directive-sync
       scripts.gofix
     ];
@@ -82,6 +85,10 @@
         echo "Running go generate on $dir" >&2
         go generate -C "$dir" ./...
       done < <(go list -f '{{.Dir}}' -m)
+
+      # nix-update skips empty hashes, so replace them with a fake hash it will update.
+      { grep -rlZ --include='*.nix' 'vendorHash = "";' packages/by-name/ || [[ $? == 1 ]]; } |
+        xargs -0r sed -i 's#vendorHash = "";#vendorHash = "${lib.fakeHash}";#'
 
       # Notice: Order matters! Packages must be updated before their dependents.
       echo "Updating vendorHash of tdx-measure package" >&2
