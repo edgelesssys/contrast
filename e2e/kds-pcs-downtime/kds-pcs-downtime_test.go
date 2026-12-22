@@ -188,24 +188,41 @@ func TestKDSPCSDowntime(t *testing.T) {
 		ctx, cancel := context.WithTimeout(t.Context(), ct.FactorPlatformTimeout(2*time.Minute))
 		defer cancel()
 
-		require.NoError(ct.Kubeclient.WaitForCoordinator(ctx, ct.Namespace))
+		c := kubeclient.NewForTest(t)
+
+		require.NoError(c.WaitForCoordinator(ctx, ct.Namespace))
 
 		//
 		// We can't test PCS downtime on the issuer side, since PCS/PCCS are accessed from the host.
 		// Look at dev-docs/endorsement-caching.md for table of different cases.
 		//
-		// When the issuer can reach the PCS (or the PCSS has the collateral cached), it sends the collateral in
-		// the quote extension. The verifier can then verify the quote without needing to reach the PCS itself.
-		//
 
 		// CLI cache is empty at the beginning. Block CLI access to PCS.
 		blockKDSPCS.Store(true)
 
-		// Set should succeed although the CLI can't reach PCS and there is no cached data,
-		// because the collateral is embedded in the quote.
+		// Set should fail because the CLI can't reach the PCS and there is no cached data.
+		// Set loop considers context deadline exceeded from PCS as a retriable error.
+		// Lower the timeout so the set loop doesn't exceed the test timeout.
+		setCtx, setCancel := context.WithTimeout(ctx, ct.FactorPlatformTimeout(1*time.Minute))
+		defer setCancel()
+		err = ct.RunSet(setCtx)
+		t.Logf("Set error: %v", err)
+		require.ErrorContains(err, "transport: authentication handshake failed: context deadline exceeded")
+		require.True(connectionProxied.Load(), "expected connection to PCS to be proxied")
+		connectionProxied.Store(false)
+
+		// Unblock CLI access to PCS.
+		blockKDSPCS.Store(false)
+
+		// Set should succeed because the CLI can reach PCS.
 		requireUpstreamUp(t, pcsProbeURL)
 		require.NoError(ct.RunSet(ctx))
-		require.False(connectionProxied.Load(), "expected no connection to PCS during set")
+
+		// Block CLI access to PCS again.
+		blockKDSPCS.Store(true)
+
+		// Verify should succeed because collateral is now cached by CLI.
+		require.NoError(ct.RunVerify(ctx))
 	})
 }
 
