@@ -380,6 +380,19 @@ func (ct *ContrastTest) RunSetHTTP(ctx context.Context, minimumAPIVersion string
 	return ct.runAgainstCoordinatorWith(ctx, ct.Kubeclient.WithForwardedPortOnce, apitypes.Port, httpEndpointArgs, cmd.NewSetCmd(), append(args, ct.WorkDir)...)
 }
 
+// RunRecoverHTTP runs the contrast recover subcommand through the Coordinator's HTTP API,
+// pinning the given minimum API version.
+func (ct *ContrastTest) RunRecoverHTTP(ctx context.Context, minimumAPIVersion string) error {
+	ctx, cancel := context.WithTimeout(ctx, 3*time.Minute)
+	defer cancel()
+
+	httpEndpointArgs := func(addr string) []string {
+		return []string{"--coordinator-http", "http://" + addr, "--minimum-api-version", minimumAPIVersion}
+	}
+	// Recovery must not be repeated, see [ContrastTest.runOnceAgainstCoordinator].
+	return ct.runAgainstCoordinatorWith(ctx, ct.Kubeclient.WithForwardedPortOnce, apitypes.Port, httpEndpointArgs, cmd.NewRecoverCmd())
+}
+
 // Set runs the contrast set subcommand and fails the test if it is not successful.
 func (ct *ContrastTest) Set(t *testing.T) {
 	require.NoError(t, ct.RunSet(t.Context()))
