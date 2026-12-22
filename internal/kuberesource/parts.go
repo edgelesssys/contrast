@@ -609,41 +609,6 @@ func getPorts(podSpec *applycorev1.PodSpecApplyConfiguration) (ports []applycore
 	return ports
 }
 
-// getCPUCount returns the CPU count in milliCPUs from resources.
-func getCPUCount(resources *applycorev1.ResourceRequirementsApplyConfiguration) int64 {
-	if resources != nil && resources.Limits != nil {
-		return resources.Limits.Cpu().MilliValue()
-	}
-	return 0
-}
-
-// GetPodCPUCount computes the total CPU count (in whole CPUs) required by a pod, adding hypervisor overhead.
-func GetPodCPUCount(spec *applycorev1.PodSpecApplyConfiguration) uint64 {
-	var regularContainersCPU int64
-	for _, container := range spec.Containers {
-		regularContainersCPU += getCPUCount(container.Resources)
-	}
-	var maxInitContainerCPU int64
-	for _, container := range spec.InitContainers {
-		cpuCount := getCPUCount(container.Resources)
-		// Sidecar containers remain running alongside the actual application, consuming CPU resources
-		if container.RestartPolicy != nil && *container.RestartPolicy == corev1.ContainerRestartPolicyAlways {
-			regularContainersCPU += cpuCount
-		} else {
-			if cpuCount > maxInitContainerCPU {
-				maxInitContainerCPU = cpuCount
-			}
-		}
-	}
-	podLevelCPU := getCPUCount(spec.Resources)
-
-	// Convert milliCPUs to number of CPUs (rounding up), and add 1 for hypervisor overhead.
-	// Pod resources are added to the maximum of regular containers and init containers.
-	totalMilliCPUs := max(regularContainersCPU, maxInitContainerCPU) + podLevelCPU
-	totalCPUs := (totalMilliCPUs+999)/1000 + 1
-	return uint64(totalCPUs)
-}
-
 // ContrastLabels should be applied to Contrast's own top-level resources, such
 // as the Coordinator or the node installer. In addition to name and component,
 // it also labels part-of and version with compile-time constants.

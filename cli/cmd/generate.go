@@ -933,7 +933,7 @@ func patchIDBlockAnnotation(res any, mnf *manifest.Manifest) error {
 			return meta, spec, nil
 		}
 
-		cpuCount := strconv.FormatInt(kuberesource.PodVCPUCount(spec), 10)
+		cpuCount := strconv.FormatUint(kuberesource.PodVCPUCount(spec), 10)
 
 		if meta == nil {
 			meta = &applymetav1.ObjectMetaApplyConfiguration{}
