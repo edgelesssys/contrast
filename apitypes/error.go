@@ -50,7 +50,7 @@ const (
 	// HTTP 400.
 	ErrorCodeInvalidArgument ErrorCode = "invalid_argument"
 
-	// ErrorCodeInvalidSignature means the request was not signed by an authorized workload owner.
+	// ErrorCodeInvalidSignature means the request was not signed by an authorized workload owner, or, for recovery, a seed share owner.
 	// Retrying the identical request will fail again.
 	// HTTP 403.
 	ErrorCodeInvalidSignature ErrorCode = "invalid_signature"
@@ -82,6 +82,15 @@ const (
 	// Retrying the identical request will fail again.
 	// HTTP 412.
 	ErrorCodeManifestConflict ErrorCode = "manifest_conflict"
+
+	// ErrorCodeNoPendingKey means the Coordinator holds no ephemeral key for the nonce of the request, because it
+	// expired, was dropped, was used already, or the request reached another Coordinator replica than the attestation
+	// that handed it out.
+	//
+	// Retry by repeating the whole exchange, starting with a new attestation under a fresh nonce.
+	// Retrying the identical request will fail again.
+	// HTTP 412.
+	ErrorCodeNoPendingKey ErrorCode = "no_pending_key"
 
 	// ErrorCodeAPIVersionTooOld means the deployment's manifest pins a minimum API version,
 	// and the request used an older version or an unversioned legacy endpoint.

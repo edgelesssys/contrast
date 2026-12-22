@@ -372,7 +372,49 @@ func (s *Server) GetManifests(ctx context.Context, _ *userapi.GetManifestsReques
 // Recover recovers the Coordinator from a seed and salt.
 func (s *Server) Recover(ctx context.Context, req *userapi.RecoverRequest) (*userapi.RecoverResponse, error) {
 	s.logger.Info("Recover called")
+	if _, err := s.recover(ctx, req, authorizeSeedshareOwnerPeer, checkAPIVersion(grpcAPIVersion)); err != nil {
+		return nil, err
+	}
+	return &userapi.RecoverResponse{}, nil
+}
 
+// RecoverSigned recovers the Coordinator from a seed and salt, like [Server.Recover], for callers that can't
+// present a client certificate, like those of the HTTP API.
+//
+// The recovery must therefore be authorized by a seed share owner's signature of digest, which is verified
+// against the SeedshareOwnerPubKeys of the manifest being recovered.
+//
+// apiVersion is the version of the API the request was made with. The request is rejected if the manifest being
+// recovered pins a newer minimum API version.
+func (s *Server) RecoverSigned(ctx context.Context, apiVersion int, req *userapi.RecoverRequest, digest, signature []byte) (*stateguard.State, error) {
+	s.logger.Info("RecoverSigned called")
+	authorize := func(_ context.Context, keys []manifest.HexString) error {
+		return s.authorizeSeedshareOwnerSignature(keys, digest, signature)
+	}
+	return s.recover(ctx, req, authorize, checkAPIVersion(apiVersion))
+}
+
+// authorizeSeedshareOwnerPeer authorizes requests of the gRPC API by the client certificate of the peer.
+func authorizeSeedshareOwnerPeer(ctx context.Context, keys []manifest.HexString) error {
+	if err := validatePeer(ctx, keys); err != nil {
+		return status.Errorf(codes.PermissionDenied, "peer not authorized to recover existing state: %v", err)
+	}
+	return nil
+}
+
+// authorizeSeedshareOwnerSignature authorizes requests by a signature of digest only.
+func (s *Server) authorizeSeedshareOwnerSignature(keys []manifest.HexString, digest, signature []byte) error {
+	if err := validateSeedshareOwnerSignature(keys, digest, signature); err != nil {
+		s.logger.Warn("RecoverSigned signature validation failed", "err", err)
+		return statusErrf(codes.PermissionDenied, ErrInvalidSignature, "validating recovery signature: %v", err)
+	}
+	return nil
+}
+
+// recover implements both Recover variants. authorize checks that the caller may recover the Coordinator to a manifest
+// with the given seed share owner keys. checkPin rejects the manifest being recovered if it pins a newer
+// minimum API version than the request was made with.
+func (s *Server) recover(ctx context.Context, req *userapi.RecoverRequest, authorize func(context.Context, []manifest.HexString) error, checkPin func(*manifest.Manifest) error) (*stateguard.State, error) {
 	// Check whether recovery is needed.
 	oldState, err := s.guard.GetState(ctx)
 	switch {
@@ -386,29 +428,38 @@ func (s *Server) Recover(ctx context.Context, req *userapi.RecoverRequest) (*use
 		return nil, statusErr(codes.FailedPrecondition, ErrAlreadyRecovered)
 	}
 
-	// The minimum API version pinned in the manifest isn't enforced here: the pin of the latest
-	// manifest is unknown until recovery, and the HTTP API doesn't offer recovery yet, so enforcing
-	// it would leave pinned deployments without a way to recover.
-	// TODO(charludo): DROP once the HTTP API supports recovery.
-
-	if !req.Force {
-		// Unless forced, check whether recovery is a good idea.
-		peers, err := s.discovery.GetPeers(ctx)
-		if err != nil {
-			return nil, status.Errorf(codes.Internal, "listing peers: %v", err)
-		}
-		if len(peers) > 0 {
-			return nil, status.Errorf(codes.FailedPrecondition, "rejecting user recovery because %d recovered peers are available", len(peers))
-		}
-	} else {
-		s.logger.Info("Skipping sanity checks because user recovery was forced")
+	// The pin of the manifest being recovered is only known once the state is loaded, so it is enforced by the authorizer,
+	// which also runs the sanity check once the caller is authorized.
+	state, err := s.guard.ResetState(ctx, oldState, &seedAuthorizer{
+		req:                   req,
+		checkManifestSecurity: s.checkManifestSecurity,
+		checkAPIVersion:       checkPin,
+		authorize:             authorize,
+		checkPeers:            s.checkPeers,
+	})
+	if errors.Is(err, stateguard.ErrConcurrentUpdate) {
+		return nil, statusErrf(codes.FailedPrecondition, err, "resetting state: %v", err)
 	}
-
-	_, err = s.guard.ResetState(ctx, oldState, &seedAuthorizer{req: req, checkManifestSecurity: s.checkManifestSecurity})
 	if err != nil {
 		return nil, fmt.Errorf("resetting state: %w", err)
 	}
-	return &userapi.RecoverResponse{}, nil
+	return state, nil
+}
+
+// checkPeers rejects recovery, unless forced, if recovered peers are available.
+func (s *Server) checkPeers(ctx context.Context, force bool) error {
+	if force {
+		s.logger.Info("Skipping sanity checks because user recovery was forced")
+		return nil
+	}
+	peers, err := s.discovery.GetPeers(ctx)
+	if err != nil {
+		return status.Errorf(codes.Internal, "listing peers: %v", err)
+	}
+	if len(peers) > 0 {
+		return status.Errorf(codes.FailedPrecondition, "rejecting user recovery because %d recovered peers are available", len(peers))
+	}
+	return nil
 }
 
 // checkManifestSecurity verifies that the manifest doesn't mix secure and insecure platforms and
@@ -472,14 +523,23 @@ func checkAPIVersion(apiVersion int) func(*manifest.Manifest) error {
 type seedAuthorizer struct {
 	req                   *userapi.RecoverRequest
 	checkManifestSecurity func(*manifest.Manifest) error
+	checkAPIVersion       func(*manifest.Manifest) error
+	authorize             func(context.Context, []manifest.HexString) error
+	checkPeers            func(context.Context, bool) error
 }
 
 func (a *seedAuthorizer) AuthorizeByManifest(ctx context.Context, mnfst *manifest.Manifest, _ [history.HashSize]byte) (*seedengine.SeedEngine, *ecdsa.PrivateKey, error) {
 	if err := a.checkManifestSecurity(mnfst); err != nil {
 		return nil, nil, status.Error(codes.FailedPrecondition, err.Error())
 	}
-	if err := validatePeer(ctx, mnfst.SeedshareOwnerPubKeys); err != nil {
-		return nil, nil, status.Errorf(codes.PermissionDenied, "peer not authorized to recover existing state: %v", err)
+	if err := a.checkAPIVersion(mnfst); err != nil {
+		return nil, nil, err
+	}
+	if err := a.authorize(ctx, mnfst.SeedshareOwnerPubKeys); err != nil {
+		return nil, nil, err
+	}
+	if err := a.checkPeers(ctx, a.req.Force); err != nil {
+		return nil, nil, err
 	}
 
 	se, err := seedengine.New(a.req.Seed, a.req.Salt)
@@ -519,6 +579,23 @@ func validateSignature(keys []manifest.HexString, latestTransitionHash [history.
 		}
 	}
 	return errors.New("invalid manifest signature")
+}
+
+// validateSeedshareOwnerSignature checks that signature is a signature of digest by one of the seed share owner keys.
+func validateSeedshareOwnerSignature(keys []manifest.HexString, digest, signature []byte) error {
+	if len(signature) == 0 {
+		return errors.New("recovery signature is empty")
+	}
+	for _, key := range keys {
+		trustedSeedshareOwnerKey, err := manifest.ParseSeedShareOwnerKey(key)
+		if err != nil {
+			return fmt.Errorf("parsing key: %w", err)
+		}
+		if manifest.VerifySeedshareOwnerSignature(trustedSeedshareOwnerKey, digest, signature) == nil {
+			return nil
+		}
+	}
+	return errors.New("invalid recovery signature")
 }
 
 func validatePeer(ctx context.Context, keys []manifest.HexString) error {

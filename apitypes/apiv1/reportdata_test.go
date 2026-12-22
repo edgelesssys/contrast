@@ -276,3 +276,87 @@ func TestConstructSetManifestReportDataRejectsBadInput(t *testing.T) {
 		})
 	}
 }
+
+// TestConstructRecoverReportDataGolden pins the byte layout of the report data digest of the recover endpoint.
+//
+// The same warning as for [TestConstructReportDataGolden] applies.
+func TestConstructRecoverReportDataGolden(t *testing.T) {
+	assert := assert.New(t)
+
+	nonce := make([]byte, NonceSize)
+	for i := range nonce {
+		nonce[i] = byte(i)
+	}
+	transitionDigest := make([]byte, DigestSize)
+	for i := range transitionDigest {
+		transitionDigest[i] = byte(0xa0 + i)
+	}
+	resp := &RecoverResponse{CoordinatorState: CoordinatorState{RootCA: []byte("root-ca"), MeshCA: []byte("mesh-ca")}}
+
+	got, err := ConstructRecoverReportData(nonce, transitionDigest, resp)
+	assert.NoError(err)
+	assert.Equal("8dea6cd2e4d38738d8d33b9857c942754140f5a36eb9ec750ddc6e62561a1565"+
+		"0000000000000000000000000000000000000000000000000000000000000000", hex.EncodeToString(got[:]))
+
+	wantDigest := sha256.Sum256(bytes.Join([][]byte{
+		sum("contrast recover response v1"), nonce, transitionDigest, sum("root-ca"), sum("mesh-ca"),
+	}, nil))
+	assert.Equal(wantDigest[:], got[:sha256.Size])
+}
+
+func TestConstructRecoverReportDataRejectsBadInput(t *testing.T) {
+	for name, tc := range map[string]struct {
+		nonce            []byte
+		transitionDigest []byte
+	}{
+		"short nonce":             {make([]byte, NonceSize-1), make([]byte, DigestSize)},
+		"no transition digest":    {make([]byte, NonceSize), nil},
+		"long transition digest":  {make([]byte, NonceSize), make([]byte, DigestSize+1)},
+		"short transition digest": {make([]byte, NonceSize), make([]byte, DigestSize-1)},
+	} {
+		t.Run(name, func(t *testing.T) {
+			_, err := ConstructRecoverReportData(tc.nonce, tc.transitionDigest, &RecoverResponse{})
+			assert.Error(t, err)
+		})
+	}
+}
+
+// TestConstructRecoverDigestGolden pins the byte layout of the digest seed share owners sign, and of the HPKE info.
+//
+// The same warning as for [TestConstructReportDataGolden] applies.
+func TestConstructRecoverDigestGolden(t *testing.T) {
+	nonce := make([]byte, NonceSize)
+	for i := range nonce {
+		nonce[i] = byte(i)
+	}
+
+	for name, tc := range map[string]struct {
+		force byte
+		want  string
+	}{
+		"without force": {force: 0x00, want: "6d1315c2c6f2d397c75dce3d2f3778492a97e3bf3af816271225efd7f15b13f7"},
+		"with force":    {force: 0x01, want: "7b9c163d33681ef17d4cd210536c21dcee2ce7f9c65a59eb26c83a9b14a7c7a0"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			assert := assert.New(t)
+
+			got, err := ConstructRecoverDigest(&RecoverRequest{Nonce: nonce, Ciphertext: []byte("ciphertext"), Force: tc.force == 0x01}, []byte("hpke-pub-key"))
+			assert.NoError(err)
+			assert.Equal(tc.want, hex.EncodeToString(got[:]))
+
+			wantDigest := sha256.Sum256(bytes.Join([][]byte{
+				sum("contrast recover v1"), nonce, sum("hpke-pub-key"), {tc.force}, sum("ciphertext"),
+			}, nil))
+			assert.Equal(wantDigest, got)
+		})
+	}
+
+	info, err := RecoverSealInfo(nonce)
+	assert.NoError(t, err)
+	assert.Equal(t, append(sum("contrast recover seal v1"), nonce...), info)
+
+	_, err = RecoverSealInfo(nonce[1:])
+	assert.Error(t, err)
+	_, err = ConstructRecoverDigest(&RecoverRequest{Nonce: nonce[1:]}, nil)
+	assert.Error(t, err)
+}

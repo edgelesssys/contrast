@@ -32,6 +32,7 @@ func TestErrorCodeValues(t *testing.T) {
 		ErrorCodeNeedsRecovery:    "needs_recovery",
 		ErrorCodeAlreadyRecovered: "already_recovered",
 		ErrorCodeManifestConflict: "manifest_conflict",
+		ErrorCodeNoPendingKey:     "no_pending_key",
 		ErrorCodeInternal:         "internal",
 	} {
 		assert.Equal(t, want, string(code))
