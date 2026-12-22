@@ -120,27 +120,17 @@ func (v *Validator) Validate(ctx context.Context, id asn1.ObjectIdentifier, attD
 
 	// Verify the report signature.
 
-	verifyOpts := *v.verifyOpts
-
 	if len(quotev4.ExtraBytes) > 0 {
 		extensions, err := quote.GetExtensions(quotev4)
-		switch {
-		case err != nil:
-			v.logger.Warn("error getting collateral from cert", "error", err)
-		case extensions.Collateral == nil:
-			v.logger.Debug("quote extensions contain no collateral")
-		default:
+		if err == nil {
 			v.logger.Debug("extracted collateral from cert", "collateral", extensions.Collateral)
-			collateral, err := extensions.Collateral.ToTDXGuest()
-			if err != nil {
-				v.logger.Warn("error converting collateral, falling back to PCS", "error", err)
-			} else {
-				verifyOpts.Collateral = collateral
-			}
+			// TODO(burgerdev): pass collateral to verifier
+		} else {
+			v.logger.Warn("error getting collateral from cert", "error", err)
 		}
 	}
 
-	if err := verify.TdxQuoteContext(ctx, quotev4, &verifyOpts); err != nil {
+	if err := verify.TdxQuoteContext(ctx, quotev4, v.verifyOpts); err != nil {
 		return fmt.Errorf("verifying report signature: %w", err)
 	}
 	v.logger.Info("Successfully verified report signature")
