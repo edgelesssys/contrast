@@ -6,10 +6,10 @@ package validator
 import (
 	"errors"
 	"fmt"
+	"os"
 	"slices"
 
 	snpclient "github.com/edgelesssys/go-sev-guest/client"
-	tdxclient "github.com/edgelesssys/go-tdx-guest/client"
 )
 
 // Validator compares an incoming initdata hash with HOSTDATA or MRCONFIGID, depending in the platform.
@@ -25,9 +25,9 @@ func New() (*Validator, error) {
 	if serr == nil {
 		return &Validator{&snpDigestGetter{sqp}}, nil
 	}
-	tqp, terr := getTDXQuoteProvider()
+	_, terr := os.Stat(devTDXGuest)
 	if terr == nil {
-		return &Validator{&tdxDigestGetter{tqp}}, nil
+		return &Validator{&tdxDigestGetter{}}, nil
 	}
 	return nil, fmt.Errorf("%w:\nTDX:%w\nSNP:%w", ErrNoPlatform, terr, serr)
 }
@@ -71,17 +71,6 @@ func compareDigests(expected, actual []byte) error {
 func getSNPQuoteProvider() (snpclient.QuoteProvider, error) {
 	// snpclient checks IsSupported internally.
 	return snpclient.GetQuoteProvider()
-}
-
-func getTDXQuoteProvider() (tdxclient.QuoteProvider, error) {
-	tqp, err := tdxclient.GetQuoteProvider()
-	if err != nil {
-		return nil, err
-	}
-	if err := tqp.IsSupported(); err != nil {
-		return nil, err
-	}
-	return tqp, nil
 }
 
 var (
