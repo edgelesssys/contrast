@@ -57,29 +57,46 @@ func IsCoordinator(resource any) bool {
 
 // PodVCPUCount returns the number of VM CPUs Kata will configure for this PodSpec.
 //
-// The calculation has two parts:
-//  1. Kubernetes calculates the requirements for the entire pod.
-//     https://github.com/kubernetes/kubernetes/blob/v1.31.5/pkg/api/v1/resource/helpers.go#L152
-//  2. Kata adds an additional CPU for overhead by guest services.
+// The calculation boils down to:
+//  1. Kubernetes calculates the requirements for the containers.
+//     https://github.com/kubernetes/kubernetes/blob/v1.38.0/staging/src/k8s.io/component-helpers/resource/helpers.go#L545
+//  2. If pod-level resources are present, those take precedence over the container resources.
+//  3. Kata adds an additional CPU for overhead by guest services.
 //     https://github.com/kata-containers/kata-containers/blob/4.3.0/src/runtime/virtcontainers/sandbox.go#L2586-L2587
-func PodVCPUCount(spec *applycorev1.PodSpecApplyConfiguration) int64 {
-	var regular, init int64
-	for _, container := range spec.Containers {
-		regular += cpuLimitMilli(container.Resources)
-	}
+func PodVCPUCount(spec *applycorev1.PodSpecApplyConfiguration) uint64 {
+	// The effective resources are the highest needed at any point in the pod's lifecycle.
+	// Sidecar containers keep running, so they contribute to both the resource limit during
+	// initialization and during normal runtime.
+	// https://kubernetes.io/docs/concepts/resource-management/effective-pod-requests-limits/#calculating-effective-requests-and-limits.
+
+	var regularContainersCPU uint64
+	var maxInitContainerCPU uint64
 	for _, container := range spec.InitContainers {
-		cpus := cpuLimitMilli(container.Resources)
-		init += cpus
+		cpuCount := cpuLimitMilli(container.Resources)
+		// Sidecar containers remain running alongside the actual application, consuming CPU resources
 		if container.RestartPolicy != nil && *container.RestartPolicy == corev1.ContainerRestartPolicyAlways {
-			regular += cpus
+			regularContainersCPU += cpuCount
+		} else {
+			maxInitContainerCPU = max(maxInitContainerCPU, cpuCount+regularContainersCPU)
 		}
 	}
-	return (max(regular, init, cpuLimitMilli(spec.Resources))+999)/1000 + 1
+	for _, container := range spec.Containers {
+		regularContainersCPU += cpuLimitMilli(container.Resources)
+	}
+
+	// Convert milliCPUs to number of CPUs (rounding up), and add 1 for hypervisor overhead.
+	totalMilliCPUs := max(regularContainersCPU, maxInitContainerCPU)
+	if podLevelCPU := cpuLimitMilli(spec.Resources); podLevelCPU > 0 {
+		// Pod-level resources take precedence over container-level resources:
+		// https://kubernetes.io/docs/concepts/configuration/manage-resources-containers/#pod-level-resource-specification.
+		totalMilliCPUs = podLevelCPU
+	}
+	return (totalMilliCPUs+999)/1000 + 1
 }
 
-func cpuLimitMilli(resources *applycorev1.ResourceRequirementsApplyConfiguration) int64 {
+func cpuLimitMilli(resources *applycorev1.ResourceRequirementsApplyConfiguration) uint64 {
 	if resources != nil && resources.Limits != nil {
-		return resources.Limits.Cpu().MilliValue()
+		return uint64(resources.Limits.Cpu().MilliValue())
 	}
 	return 0
 }

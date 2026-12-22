@@ -20,18 +20,30 @@ func TestPodVCPUCount(t *testing.T) {
 	}
 	testCases := map[string]struct {
 		spec *applycorev1.PodSpecApplyConfiguration
-		want int64
+		want uint64
 	}{
 		"empty":       {applycorev1.PodSpec(), 1},
 		"fractional":  {applycorev1.PodSpec().WithContainers(container("100m")), 2},
 		"regular sum": {applycorev1.PodSpec().WithContainers(container("600m"), container("600m")), 3},
-		"init sum":    {applycorev1.PodSpec().WithInitContainers(container("600m"), container("600m")), 3},
+		"init max":    {applycorev1.PodSpec().WithInitContainers(container("600m"), container("600m")), 2},
 		"sidecar": {applycorev1.PodSpec().
 			WithContainers(container("1")).
 			WithInitContainers(container("500m").WithRestartPolicy(corev1.ContainerRestartPolicyAlways)), 3},
+		"init and sidecar accumulate": {applycorev1.PodSpec().
+			WithContainers(container("1")).
+			WithInitContainers(
+				container("1500m").WithRestartPolicy(corev1.ContainerRestartPolicyAlways),
+				container("3000m"),
+			), 6},
 		"pod resources": {applycorev1.PodSpec().WithResources(
 			applycorev1.ResourceRequirements().WithLimits(corev1.ResourceList{corev1.ResourceCPU: resource.MustParse("4")}),
 		), 5},
+		"pod resources take precedence": {applycorev1.PodSpec().
+			WithResources(
+				applycorev1.ResourceRequirements().WithLimits(corev1.ResourceList{corev1.ResourceCPU: resource.MustParse("800m")}),
+			).
+			WithContainers(container("600m"), container("800m")).
+			WithInitContainers(container("600m")), 2},
 	}
 	for name, tc := range testCases {
 		t.Run(name, func(t *testing.T) {

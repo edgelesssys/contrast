@@ -12,7 +12,7 @@ import (
 
 // CPUCountValid verifies that all workloads have a valid vCPU count.
 func CPUCountValid(spec *applycorev1.PodSpecApplyConfiguration) error {
-	cpuCount := kuberesource.GetPodCPUCount(spec)
+	cpuCount := kuberesource.PodVCPUCount(spec)
 	if cpuCount < 1 || cpuCount > 220 {
 		return fmt.Errorf("currently only 1-220 vCPUs are supported, but %d were requested", cpuCount)
 	}
