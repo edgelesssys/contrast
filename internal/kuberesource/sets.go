@@ -827,8 +827,9 @@ func GPU(name string, gpuClass string, gpuQuantity int64, withBlockDevice bool) 
 										WithCommand("/bin/sh", "-c", "sleep inf").
 										WithResources(
 											ResourceRequirements().
-												WithMemoryLimitAndRequest(500). // This accounts for nvidia-smi and the guest pull overhead.
+												WithMemoryRequest(500). // This accounts for nvidia-smi and the guest pull overhead.
 												WithLimits(corev1.ResourceList{
+													corev1.ResourceMemory:         fromPtr(resource.NewQuantity(500*1024*1024, resource.BinarySI)),
 													corev1.ResourceName(gpuClass): *resource.NewQuantity(gpuQuantity, resource.DecimalExponent),
 												}),
 										),
