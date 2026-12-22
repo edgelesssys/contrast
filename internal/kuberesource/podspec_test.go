@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 	corev1 "k8s.io/api/core/v1"
 	"k8s.io/apimachinery/pkg/api/resource"
 	applyappsv1 "k8s.io/client-go/applyconfigurations/apps/v1"
@@ -103,5 +104,96 @@ func TestIsContrastWorkload(t *testing.T) {
 				assert.Equal(t, tc.want, IsContrastWorkload(resource))
 			})
 		}
+	}
+}
+
+func TestPodGPUCount(t *testing.T) {
+	container := func(res map[corev1.ResourceName]resource.Quantity) *applycorev1.ContainerApplyConfiguration {
+		return applycorev1.Container().WithResources(applycorev1.ResourceRequirements().WithLimits(corev1.ResourceList(res)))
+	}
+	testCases := map[string]struct {
+		spec *applycorev1.PodSpecApplyConfiguration
+		want int64
+	}{
+		"no limits": {
+			spec: applycorev1.PodSpec().WithContainers(applycorev1.Container()),
+		},
+		"main 1 GPU": {
+			spec: applycorev1.PodSpec().
+				WithContainers(
+					container(map[corev1.ResourceName]resource.Quantity{"nvidia.com/gpu": resource.MustParse("1")}),
+				),
+			want: 1,
+		},
+		"main 8 GPUs": {
+			spec: applycorev1.PodSpec().
+				WithContainers(
+					container(map[corev1.ResourceName]resource.Quantity{"nvidia.com/gpu": resource.MustParse("8")}),
+				),
+			want: 8,
+		},
+		"init 1 GPU": {
+			spec: applycorev1.PodSpec().
+				WithInitContainers(
+					container(map[corev1.ResourceName]resource.Quantity{"nvidia.com/gpu": resource.MustParse("1")}),
+				),
+		},
+		"init 1 GPU, main 2 GPU": {
+			spec: applycorev1.PodSpec().
+				WithContainers(
+					container(map[corev1.ResourceName]resource.Quantity{"nvidia.com/gpu": resource.MustParse("2")}),
+				).
+				WithInitContainers(
+					container(map[corev1.ResourceName]resource.Quantity{"nvidia.com/gpu": resource.MustParse("1")}),
+				),
+			want: 2,
+		},
+		"multiple main containers": {
+			spec: applycorev1.PodSpec().
+				WithContainers(
+					container(map[corev1.ResourceName]resource.Quantity{"nvidia.com/gpu": resource.MustParse("2")}),
+					container(map[corev1.ResourceName]resource.Quantity{}),
+					container(map[corev1.ResourceName]resource.Quantity{"nvidia.com/gpu": resource.MustParse("6")}),
+				),
+			want: 8,
+		},
+		"sidecar 1 GPU, main 2 GPU": {
+			spec: applycorev1.PodSpec().
+				WithContainers(
+					container(map[corev1.ResourceName]resource.Quantity{"nvidia.com/gpu": resource.MustParse("2")}),
+				).
+				WithInitContainers(
+					container(map[corev1.ResourceName]resource.Quantity{"nvidia.com/gpu": resource.MustParse("1")}).
+						WithRestartPolicy(corev1.ContainerRestartPolicyAlways),
+				),
+			want: 3,
+		},
+		"heterogenous devices": {
+			spec: applycorev1.PodSpec().
+				WithContainers(
+					container(map[corev1.ResourceName]resource.Quantity{"nvidia.com/H100": resource.MustParse("2")}),
+					container(map[corev1.ResourceName]resource.Quantity{}),
+					container(map[corev1.ResourceName]resource.Quantity{"nvidia.com/B300": resource.MustParse("6")}),
+				),
+			want: 8,
+		},
+		"not-really-fractional GPU": {
+			spec: applycorev1.PodSpec().
+				WithContainers(
+					container(map[corev1.ResourceName]resource.Quantity{"nvidia.com/gpu": resource.MustParse("1.0")}),
+					container(map[corev1.ResourceName]resource.Quantity{"nvidia.com/gpu": resource.MustParse("1000m")}),
+				),
+			want: 2,
+		},
+	}
+
+	for name, tc := range testCases {
+		t.Run(name, func(t *testing.T) {
+			require := require.New(t)
+
+			got, err := PodGPUCount(tc.spec)
+			require.NoError(err)
+			require.Equal(tc.want, got)
+		})
 	}
 }

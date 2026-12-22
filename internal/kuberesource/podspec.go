@@ -4,6 +4,7 @@
 package kuberesource
 
 import (
+	"fmt"
 	"slices"
 	"strings"
 
@@ -11,6 +12,7 @@ import (
 	corev1 "k8s.io/api/core/v1"
 	applycorev1 "k8s.io/client-go/applyconfigurations/core/v1"
 	metav1 "k8s.io/client-go/applyconfigurations/meta/v1"
+	"k8s.io/utils/ptr"
 )
 
 // contrastRuntimeClassPrefixes lists runtime class prefixes that identify Contrast pods.
@@ -92,6 +94,44 @@ func PodVCPUCount(spec *applycorev1.PodSpecApplyConfiguration) uint64 {
 		totalMilliCPUs = podLevelCPU
 	}
 	return (totalMilliCPUs+999)/1000 + 1
+}
+
+// PodGPUCount returns the number of GPUs Kata will cold-plug to the VM.
+//
+// Important k8s implementation detail: GPUs of pure init containers are not visible in the
+// PodResources API [1]. Since Kata is using that API to determine the amount of GPUs to plug, this
+// function does not respect init container resources except sidecars.
+//
+// This function considers extended resources that start with `nvidia.com` as GPUs. Contrast
+// doesn't support other accelerator devices, in particular NICs. Other vendors would also need
+// support in the guest image first.
+//
+// [1]: https://github.com/kubernetes/kubernetes/blob/v1.38.0/pkg/kubelet/apis/podresources/server_v1.go#L89-L96
+func PodGPUCount(spec *applycorev1.PodSpecApplyConfiguration) (int64, error) {
+	var gpuCount int64
+	var sidecars []applycorev1.ContainerApplyConfiguration
+	for _, c := range spec.InitContainers {
+		if ptr.Deref(c.RestartPolicy, "") != corev1.ContainerRestartPolicyAlways {
+			continue
+		}
+		sidecars = append(sidecars, c)
+	}
+	for _, c := range slices.Concat(spec.Containers, sidecars) {
+		if c.Resources == nil || c.Resources.Limits == nil {
+			continue
+		}
+		for name, quantity := range *c.Resources.Limits {
+			if !strings.HasPrefix(name.String(), "nvidia.com/") {
+				continue
+			}
+			q := quantity.DeepCopy()
+			if !q.RoundUp(0) {
+				return 0, fmt.Errorf("container %s: can't parse extended resource quantity %q as integer", ptr.Deref(c.Name, ""), quantity.String())
+			}
+			gpuCount += quantity.Value()
+		}
+	}
+	return gpuCount, nil
 }
 
 func cpuLimitMilli(resources *applycorev1.ResourceRequirementsApplyConfiguration) uint64 {
