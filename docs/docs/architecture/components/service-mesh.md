@@ -27,6 +27,8 @@ until the service mesh is fully configured.
 A systemd unit inside the podVM creates this deny rule.
 The kata-agent only starts after this unit successfully runs and exits.
 Therefore, the deny rule is in place before any containers can be started.
+The rule exempts loopback, which only carries connections from inside the podVM.
+On insecure platforms, the Initializer reads its attestation host data over loopback before the service mesh starts.
 
 If you specify no service mesh annotation, or pass `--skip-service-mesh` to the CLI, the Initializer will be configured to remove the rule.
 

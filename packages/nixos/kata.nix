@@ -191,7 +191,14 @@ in
         # https://www.freedesktop.org/software/systemd/man/latest/systemd.service.html
         Type = "oneshot";
         RemainAfterExit = "yes";
-        ExecStart = "${pkgs.iptables}/bin/iptables-legacy -I INPUT -m conntrack ! --ctstate ESTABLISHED,RELATED -j DROP";
+        ExecStart = [
+          "${pkgs.iptables}/bin/iptables-legacy -I INPUT -m conntrack ! --ctstate ESTABLISHED,RELATED -j DROP"
+          # Loopback never carries a connection from outside the pod VM, and the service
+          # mesh doesn't intercept it either. On insecure platforms, the Initializer
+          # fetches its host data from the initdata-processor over loopback before the
+          # mesh removes the deny rule. Inserted second, so it lands above the deny rule.
+          "${pkgs.iptables}/bin/iptables-legacy -I INPUT -i lo -j ACCEPT"
+        ];
       };
     };
 
