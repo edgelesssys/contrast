@@ -73,6 +73,7 @@ else
           service-mesh
           k8s-log-collector
           smoke-test
+          tdxhost
           boot-microvm
           qemu-cc
           pause-bundle
