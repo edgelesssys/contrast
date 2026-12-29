@@ -210,6 +210,13 @@ link = "https://osv.dev/vulnerability/RUSTSEC-2026-0659"
 reason = "genpolicy/runtime/agent don't use bools as map keys"
 drop_when = "once kata's Cargo.lock has serde_json >= 1.0.156."
 
+[osv.RUSTSEC-2026-0724]
+package = "zbus"
+title = "A message with an unknown header field can cut a program off from D-Bus"
+link = "https://osv.dev/vulnerability/RUSTSEC-2026-0724"
+reason = "DoS vector only, and it requires access to the same D-Bus. The kata-agent only uses zbus as a client to manage cgroups through systemd, with a new connection per call. runtime-rs runs on the untrusted host. Waiting for kata update"
+drop_when = "once kata's Cargo.lock has no zbus < 5.19.1 (4.5.0 still has 5.18.0)."
+
 [vulnix.libusb.CVE-2026-23679]
 title = "libusb < 1.0.30 NULL Pointer Dereference in parse_interface()"
 link = "https://nvd.nist.gov/vuln/detail/CVE-2026-23679"
