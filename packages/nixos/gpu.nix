@@ -80,5 +80,10 @@
     hardware.graphics.package32 = pkgs.contrastPkgs.nvidia-driver;
 
     services.xserver.videoDrivers = [ "nvidia" ];
+
+    contrast.systemd.allowedUnits = [
+      "nvidia-container-toolkit-cdi-generator.service"
+      "nvidia-persistenced.service"
+    ];
   };
 }

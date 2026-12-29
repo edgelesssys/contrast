@@ -138,8 +138,6 @@ runCommand "systemd-units"
         "systemd-sysusers --root /var/lib/nixos /etc/sysusers.d/00-nixos.conf" = [ ];
         # generate-shutdown-ramfs.service, whose binary copies files into the shutdown ramfs created at runtime.
         "make-initrd-ng shutdown-ramfs-contents.json /run/initramfs" = [ ];
-        # fstrim.service, a binary that trims the file systems of the fstab.
-        "fstrim --listed-in /etc/fstab:/proc/self/mountinfo --verbose --quiet-unsupported" = [ ];
         # ExecStart of kata-agent.service, a binary that starts no units. Its configuration is created at runtime.
         "kata-agent --config /run/measured-cfg/agent.toml" = [ ];
         # ExecStop of kata-agent.service, which powers off immediately, without starting units.

@@ -213,5 +213,18 @@ in
         User = "root";
       };
     };
+
+    contrast.systemd.allowedUnits = [
+      # keep-sorted start
+      "contrast-debug-shell.service"
+      "deny-incoming-traffic.service"
+      "imagestore.service"
+      "initdata-processor.service"
+      "initdata.target"
+      "kata-agent.service"
+      "kata-containers.target"
+      # keep-sorted end
+    ]
+    ++ lib.optional cfg.guestImagePull "imagepuller.service";
   };
 }
