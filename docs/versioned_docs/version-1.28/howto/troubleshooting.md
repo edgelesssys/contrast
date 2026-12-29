@@ -105,11 +105,11 @@ contrast --version
 contrast version v1.XX.X
 
 container image versions:
-    ghcr.io/edgelesssys/contrast/coordinator:v1.28.2@sha256:e83cadb3f161dda672a3c48c0f6589ab66be90c21777026512590ce6c0076905
-    ghcr.io/edgelesssys/contrast/initializer:v1.28.2@sha256:92377ff44bb043aa908006ff0d0b017c6fff895201e338bcf0f0959af9528f6c
-    ghcr.io/edgelesssys/contrast/service-mesh-proxy:v1.28.2@sha256:33e37745b383ce34bbcae831f25920e306091dc4c9f452ea668900c7d92bb701
-    ghcr.io/edgelesssys/contrast/node-installer-kata:v1.28.2@sha256:4785f1fea8b6c8c885b980d784fd87c9bb1356afb3cbdc2e35be996412791feb
-    ghcr.io/edgelesssys/contrast/node-installer-kata-gpu:v1.28.2@sha256:e5aff70bdd646f0cb07e0148219f22fe7b2fd0ba7423d102fa6eaf164a34f469
+    ghcr.io/edgelesssys/contrast/coordinator:v1.28.3@sha256:8f19fb8880f37fac338962368b5de8e120f2ab0cf0772923e2c082ac5f3b75a8
+    ghcr.io/edgelesssys/contrast/initializer:v1.28.3@sha256:ba9b8afeb7087233070479f6e64556e708514c3dfe7b6a5f77a723c5976eb0a9
+    ghcr.io/edgelesssys/contrast/service-mesh-proxy:v1.28.3@sha256:ba0b69abb4dd21e406eb4d23aed9a506ee61d969c55edc7490e21c25ce574c6b
+    ghcr.io/edgelesssys/contrast/node-installer-kata:v1.28.3@sha256:8d659d155af31d4f3de73058c16bc89a93fcd6340c8ba3bfa235d2e7cdd1098e
+    ghcr.io/edgelesssys/contrast/node-installer-kata-gpu:v1.28.3@sha256:72591bb03b43d6eb87e0499c7ea6f98bae6fb5e83cdd7fec01cee18a168530e2
 
 reference values for Metal-QEMU-SNP platform:
     runtime handler:      contrast-cc-metal-qemu-snp-7173acb5

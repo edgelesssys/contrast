@@ -44,7 +44,7 @@ following variables to your container definition.
 ```yaml
 spec: # v1.PodSpec
   containers:
-    - image: "ghcr.io/edgelesssys/contrast/coordinator:v1.28.2@sha256:e83cadb3f161dda672a3c48c0f6589ab66be90c21777026512590ce6c0076905"
+    - image: "ghcr.io/edgelesssys/contrast/coordinator:v1.28.3@sha256:8f19fb8880f37fac338962368b5de8e120f2ab0cf0772923e2c082ac5f3b75a8"
       name: coordinator
       env:
         - name: CONTRAST_LOG_LEVEL
