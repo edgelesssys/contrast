@@ -13,7 +13,7 @@ buildGoModule (finalAttrs: {
   src = ../../../tools/tdx-measure;
 
   proxyVendor = true;
-  vendorHash = "sha256-M2fqMG7oos/v1TzsElkrwnTK9/7ZJyWzwXkvpq9esYo=";
+  vendorHash = "sha256-HdtWLlyPH1cUKznc99kQFqOZU6LCzl0NJBGQRRVH5ek=";
 
   subPackages = [ "." ];
 
